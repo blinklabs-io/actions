@@ -318,18 +318,14 @@ func TestScanImagesNoOpWhenDisabled(t *testing.T) {
 	}
 }
 
-// TestMsys2PinnedToCurrentSHA asserts the Windows CGO toolchain action is pinned
-// to the v2.33.0 commit SHA used by the workflow, not a
-// rolled-back version or a non-existent SHA. An invalid pin fails every job at
-// the "Set up job" step — GitHub resolves every `uses:` up front, even for
-// `if:`-skipped steps — which would break a real tagged release. (P2: keep
-// Adder's current MSYS2 action)
+// TestMsys2PinnedToCurrentSHA checks both native toolchain rows. GitHub resolves
+// every action before conditions, so an invalid pin also breaks unrelated targets.
 func TestMsys2PinnedToCurrentSHA(t *testing.T) {
 	data, err := os.ReadFile(reusablePublishDesktopPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const wantSHA = "msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e"
+	const wantSHA = "msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c" // v2.34.0
 	const oldSHA = "msys2/setup-msys2@40677d36a502eb2cf0fb808cc9dec31bf6152638"
 	// The non-existent SHA that was mistakenly pinned as v2.32.0; it shares only
 	// the 66cd2cc short prefix with the real commit and returns "No commit found".
@@ -338,7 +334,7 @@ func TestMsys2PinnedToCurrentSHA(t *testing.T) {
 		t.Error("reusable still pins the older msys2/setup-msys2 v2.28.0 SHA")
 	}
 	if strings.Contains(string(data), badSHA) {
-		t.Error("reusable pins the non-existent msys2/setup-msys2 SHA 66cd2cc13f7515… (No commit found); use the v2.33.0 commit")
+		t.Error("reusable pins the non-existent msys2/setup-msys2 SHA 66cd2cc13f7515… (No commit found); use the v2.34.0 commit")
 	}
 	// Both the MinGW64 (amd64) and CLANGARM64 (arm64) CGO rows must be bumped.
 	if got := strings.Count(string(data), wantSHA); got != 2 {
