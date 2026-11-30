@@ -2016,11 +2016,32 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - <<: *go-test-standard
+      - destination_file: golangci-lint.yml
+        pipeline: ci.yml
+        pipeline_name: ci
+        workflow_name: golangci-lint
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-golangci-lint.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        triggers: *go-ci-check-triggers
+        permissions:
+          contents: read
+      - destination_file: go-test.yml
+        pipeline: ci.yml
+        needs: [golangci-lint]
+        workflow_name: go-test
+        reusable_workflow: *go-test-caller
+        triggers: *go-ci-check-triggers
+        permissions:
+          contents: read
+      - destination_file: nilaway.yml
+        pipeline: ci.yml
+        needs: [golangci-lint]
+        workflow_name: nilaway
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-nilaway.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        triggers: *go-ci-check-triggers
+        permissions:
+          contents: read
         params:
-          <<: *go-test-standard-params
-          nilaway-go-version: "1.26.x"
-          nilaway-include-pkgs: "github.com/blinklabs-io/bluefin"
+          include-pkgs: "github.com/blinklabs-io/bluefin"
       - <<: *docker-ci
         triggers:
           pull_request:
@@ -2228,6 +2249,16 @@ repositories:
           build-packages: "./cmd/dns-cli"
           run-race-test: "true"
           forbidden-go-imports: 'github.com/Salvionied/apollo([^/]|$)'
+      - destination_file: golangci-lint.yml
+        workflow_name: golangci-lint
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-golangci-lint.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        triggers:
+          pull_request:
+            branches: [main]
+          push:
+            branches: [main]
+        permissions:
+          contents: read
       - *conventional-commits
 
   # Public, active repositories onboarded to baseline governance. Their

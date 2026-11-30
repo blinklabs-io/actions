@@ -722,6 +722,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		"blinklabs-io/dns-cli": {
 			"go-test.yml":              "reuseable-go-test.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"golangci-lint.yml":        "reuseable-golangci-lint.yml",
 		},
 		"blinklabs-io/buidler-fest-2024-workshop": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
@@ -779,6 +780,8 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-test.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+			"golangci-lint.yml":        "reuseable-golangci-lint.yml",
+			"nilaway.yml":              "reuseable-nilaway.yml",
 		},
 		"blinklabs-io/nview": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
