@@ -72,7 +72,7 @@ func TestManagedGoTestPlatformSelectorsMatchMatrix(t *testing.T) {
 	checked := 0
 	for _, repo := range cfg.Repositories {
 		for _, wf := range repo.Workflows {
-			if !strings.Contains(wf.ReusableWorkflow, "/reuseable-go-test.yml@") {
+			if !strings.Contains(wf.ReusableWorkflow, "/reuseable-go-ci.yml@") {
 				continue
 			}
 			checked++
@@ -82,7 +82,7 @@ func TestManagedGoTestPlatformSelectorsMatchMatrix(t *testing.T) {
 					t.Fatalf("invalid managed platform matrix: %v", err)
 				}
 			}
-			for _, selector := range []string{"golangci-platform", "nilaway-platform"} {
+			for _, selector := range []string{"analysis-platform"} {
 				selected := wf.Params[selector]
 				if selected == "" {
 					continue
@@ -151,7 +151,7 @@ func TestManagedLintVersionOverridesAreExactReleases(t *testing.T) {
 			switch {
 			case strings.Contains(wf.ReusableWorkflow, "/reuseable-golangci-lint.yml@"):
 				key = "version"
-			case strings.Contains(wf.ReusableWorkflow, "/reuseable-go-test.yml@"):
+			case strings.Contains(wf.ReusableWorkflow, "/reuseable-go-ci.yml@"):
 				key = "golangci-version"
 			default:
 				continue

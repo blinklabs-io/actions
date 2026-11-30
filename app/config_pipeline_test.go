@@ -32,8 +32,24 @@ func loadRealConfig(t *testing.T) Config {
 	return cfg
 }
 
+const wantCommonGoCISHA = "715ca753c261d9ebf70aa6d3070f38091b2ebf42"
+const wantGoIncludePrefix = "github.com/${{ github.repository }}"
+
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
 const wantMacOSPilotSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
+
+func wantGoCIParams(extra map[string]string) map[string]string {
+	result := map[string]string{
+		"go-versions": `["1.26.x","1.27.x"]`, "platforms": `["ubuntu-26.04"]`, "go-arches": `[""]`, "module-directories": `["."]`,
+		"analysis-go-version": "1.26.x", "analysis-platform": "ubuntu-26.04", "race-go-version": "1.27.x", "race-platform": "ubuntu-26.04", "max-parallel": "2",
+		"verify-modules": "true", "check-mod-tidy": "true", "check-format": "true", "run-vet": "true", "run-golangci-lint": "true", "run-nilaway": "true", "run-govulncheck": "true", "race-enabled": "true", "run-build": "false",
+		"nilaway-version": "ad240b12fb4c370017eb413f0388c71f3be8722c", "golangci-version": "v2.15.0", "govulncheck-version": "v1.7.0", "nilaway-include-pkgs": wantGoIncludePrefix,
+	}
+	for k, v := range extra {
+		result[k] = v
+	}
+	return result
+}
 
 func TestGouroborosGoWorkflowInputs(t *testing.T) {
 	for _, repo := range loadRealConfig(t).Repositories {
@@ -48,7 +64,7 @@ func TestGouroborosGoWorkflowInputs(t *testing.T) {
 		if want := []string{"amd64", "386"}; !reflect.DeepEqual(arches, want) {
 			t.Errorf("go-test.yml go-arches = %v, want %v", arches, want)
 		}
-		if got := testParams["nilaway-include-pkgs"]; got != "github.com/blinklabs-io/gouroboros" {
+		if got := testParams["nilaway-include-pkgs"]; got != wantGoIncludePrefix {
 			t.Errorf("go-test.yml nilaway-include-pkgs = %q, want github.com/blinklabs-io/gouroboros", got)
 		}
 		for _, file := range []string{"go-test.yml", "publish.yml"} {
@@ -73,11 +89,7 @@ func TestMerklePatriciaForestryLibraryCI(t *testing.T) {
 		if !reflect.DeepEqual(checks.Supersedes, []string{"golangci-lint.yml", "nilaway.yml"}) {
 			t.Errorf("unexpected superseded Go workflows: %v", checks.Supersedes)
 		}
-		wantParams := map[string]string{
-			"run-golangci-lint":    "true",
-			"run-nilaway":          "true",
-			"nilaway-include-pkgs": "github.com/blinklabs-io/merkle-patricia-forestry",
-		}
+		wantParams := wantGoCIParams(nil)
 		if !reflect.DeepEqual(checks.Params, wantParams) {
 			t.Errorf("go-test inputs = %v, want %v", checks.Params, wantParams)
 		}
@@ -206,10 +218,10 @@ func TestBursaPullRequestGoChecks(t *testing.T) {
 			t.Errorf("go-test.yml triggers = %v, want pull_request only", workflow.Triggers)
 		}
 		for key, want := range map[string]string{
-			"extra-test-packages":           "./internal/signer/...",
-			"extra-test-flags":              "-tags pkcs11 -race",
-			"additional-module-directories": "openapi",
-			"test-env":                      "BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable",
+			"extra-test-packages": "./internal/signer/...",
+			"extra-test-flags":    "-tags pkcs11 -race",
+			"build-packages":      "./cmd/bursa",
+			"test-env":            "BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable",
 		} {
 			if got := workflow.Params[key]; got != want {
 				t.Errorf("go-test.yml %s = %q, want %q", key, got, want)
@@ -269,8 +281,8 @@ func TestPlutigoGoWorkflowInputs(t *testing.T) {
 			"run-golangci-lint":               "true",
 			"run-nilaway":                     "true",
 			"submodules":                      "true",
-			"test-flags":                      "-race",
-			"nilaway-include-pkgs":            "github.com/blinklabs-io/plutigo",
+			"race-enabled":                    "true",
+			"nilaway-include-pkgs":            wantGoIncludePrefix,
 			"nilaway-exclude-file-docstrings": "<nilaway skip stack-machine>",
 		} {
 			if got := workflow.Params[key]; got != want {
@@ -291,7 +303,7 @@ func TestOuroborosMockSharedGoCI(t *testing.T) {
 		for key, want := range map[string]string{
 			"submodules": "true", "pre-test-command": "make prepare-blueprint-testdata",
 			"extra-test-packages": "./conformance/...", "extra-test-flags": "-race -timeout 15m -v",
-			"golangci-go-version": "1.26.x", "nilaway-include-pkgs": "github.com/blinklabs-io/ouroboros-mock",
+			"analysis-go-version": "1.26.x", "nilaway-include-pkgs": wantGoIncludePrefix,
 			"run-golangci-lint": "true", "run-nilaway": "true",
 		} {
 			if got := workflow.Params[key]; got != want {
@@ -335,7 +347,7 @@ func TestSignTestUsesStandardGoCI(t *testing.T) {
 			continue
 		}
 		workflow := findWorkflow(t, repo.Workflows, "go-test.yml")
-		if !strings.Contains(workflow.ReusableWorkflow, "/reuseable-go-test.yml@") || workflow.Params["run-golangci-lint"] != "true" || workflow.Params["run-nilaway"] != "true" {
+		if !strings.Contains(workflow.ReusableWorkflow, "/reuseable-go-ci.yml@") || workflow.Params["run-golangci-lint"] != "true" || workflow.Params["run-nilaway"] != "true" {
 			t.Error("sign-test must use the standard shared Go checks")
 		}
 		return
@@ -350,12 +362,12 @@ func TestDingoOperatorGoCI(t *testing.T) {
 		}
 		goTest := findWorkflow(t, repo.Workflows, "go-test.yml")
 		for key, want := range map[string]string{
-			"test-flags":           "-race",
+			"race-enabled":         "true",
 			"run-golangci-lint":    "true",
 			"golangci-extra-args":  "--build-tags e2e --tests ./test/e2e/...",
 			"run-nilaway":          "true",
-			"nilaway-version":      "latest",
-			"nilaway-include-pkgs": "github.com/blinklabs-io/dingo-operator",
+			"nilaway-version":      "ad240b12fb4c370017eb413f0388c71f3be8722c",
+			"nilaway-include-pkgs": wantGoIncludePrefix,
 		} {
 			if got := goTest.Params[key]; got != want {
 				t.Errorf("go-test.yml %s = %q, want %q", key, got, want)
@@ -398,15 +410,10 @@ func TestDingoctlGoChecks(t *testing.T) {
 		if !reflect.DeepEqual(goTest.Supersedes, []string{"golangci-lint.yml"}) {
 			t.Errorf("go-test.yml supersedes = %v, want only golangci-lint.yml", goTest.Supersedes)
 		}
-		wantParams := map[string]string{
-			"go-versions":         `["1.26.x","1.27.x"]`,
-			"platforms":           `["ubuntu-26.04","macos-latest","windows-latest"]`,
-			"pre-test-command":    "make build",
-			"test-flags":          "-v -race -timeout 10m",
-			"run-golangci-lint":   "true",
-			"golangci-go-version": "1.26.x",
-			"golangci-platform":   "ubuntu-26.04",
-		}
+		wantParams := wantGoCIParams(map[string]string{
+			"platforms":  `["ubuntu-26.04","macos-latest","windows-latest"]`,
+			"test-flags": "-v -timeout 10m", "build-packages": ".",
+		})
 		if !reflect.DeepEqual(goTest.Params, wantParams) {
 			t.Errorf("go-test.yml inputs = %v, want %v", goTest.Params, wantParams)
 		}
@@ -493,7 +500,7 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 	)
 	adderCalls := map[string]string{
 		"conventional-commits.yml": "reuseable-conventional-commits.yml",
-		"go-test.yml":              "reuseable-go-test.yml",
+		"go-test.yml":              "reuseable-go-ci.yml",
 		"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 		"publish.yml":              "reuseable-publish-desktop.yml",
 		"release-fanout.yml":       "reuseable-release-dispatch.yml",
@@ -580,6 +587,9 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 			if repo.Name == "blinklabs-io/adder" {
 				file, expected := adderCalls[wf.DestinationFile]
 				sha := wantAdderSharedReusableSHA
+				if file == "reuseable-go-ci.yml" {
+					sha = wantCommonGoCISHA
+				}
 				if file == "reuseable-conventional-commits.yml" {
 					sha = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 				}
@@ -648,90 +658,89 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 	wantCalls := map[string]map[string]string{
 		"blinklabs-io/tx-submit-api": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 			"release-fanout.yml":       "reuseable-release-dispatch.yml",
 		},
 		"blinklabs-io/tx-submit-api-mirror": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 			"release-fanout.yml":       "reuseable-release-dispatch.yml",
 		},
 		"blinklabs-io/txtop": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/cardano-txpump": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/shai": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/plutigo": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/gouroboros": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/ouroboros-mock": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/bark": {
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"govulncheck.yml":          "reuseable-govulncheck.yml",
 		},
 		"blinklabs-io/cardano-models": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/merkle-patricia-forestry": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/dmq-lib": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-module-release.yml",
 		},
 		"blinklabs-io/go-scls": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
-			"go-test-cmd-scls.yml":     "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
+			"go-test-cmd-scls.yml":     "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/dns-cli": {
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"golangci-lint.yml":        "reuseable-golangci-lint.yml",
 		},
 		"blinklabs-io/buidler-fest-2024-workshop": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 		},
 		"blinklabs-io/docker-wireguard": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
-			"go.yml":                   "reuseable-go-test.yml",
+			"go.yml":                   "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/adder-mobile": {
@@ -740,7 +749,8 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"publish.yml":              "reuseable-flutter.yml",
 		},
 		"blinklabs-io/bursa": {
-			"go-test.yml":                "reuseable-go-test.yml",
+			"go-test-openapi.yml":        "reuseable-go-ci.yml",
+			"go-test.yml":                "reuseable-go-ci.yml",
 			"conventional-commits.yml":   "reuseable-conventional-commits.yml",
 			"test-macos-release.yml":     "reuseable-test-macos-release.yml",
 			"test-macos-cli-release.yml": "reuseable-test-macos-release.yml",
@@ -748,12 +758,12 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		"blinklabs-io/cardano-compose-stacks": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"check-versions.yml":       "reuseable-check-versions.yml",
-			"antithesis-go-test.yml":   "reuseable-go-test.yml",
-			"archive-demo-go-test.yml": "reuseable-go-test.yml",
+			"antithesis-go-test.yml":   "reuseable-go-ci.yml",
+			"archive-demo-go-test.yml": "reuseable-go-ci.yml",
 		},
 		"blinklabs-io/cardano-up": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 			"release-fanout.yml":       "reuseable-release-dispatch.yml",
@@ -765,11 +775,11 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"blinklabs-io/go-bip39": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
 		"blinklabs-io/cdnsd": {
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"govulncheck.yml":          "reuseable-govulncheck.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
@@ -777,21 +787,19 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"release-fanout.yml":       "reuseable-release-dispatch.yml",
 		},
 		"blinklabs-io/bluefin": {
-			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
-			"golangci-lint.yml":        "reuseable-golangci-lint.yml",
-			"nilaway.yml":              "reuseable-nilaway.yml",
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"ci.yml":                   "reuseable-go-ci.yml",
 		},
 		"blinklabs-io/nview": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/vpn-indexer": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 		},
@@ -801,7 +809,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"blinklabs-io/dingoctl": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"govulncheck.yml":          "reuseable-govulncheck.yml",
 		},
 		"blinklabs-io/helm-charts": {
@@ -810,7 +818,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"blinklabs-io/buidler-fest-2026-signup": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"blinklabs-io/actions": {
@@ -821,7 +829,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"blinklabs-io/dingo-operator": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 	}
@@ -836,7 +844,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 	profileCalls := map[string]map[string]string{
 		"go-ci-standard": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 		},
 		"helm-charts-standard": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
@@ -844,7 +852,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"go-ci-verified": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 		"repository-standard-pinned": {
@@ -852,14 +860,18 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		},
 		"go-ci-race-nilaway": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-			"go-test.yml":              "reuseable-go-test.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
 	}
 	for name, calls := range profileCalls {
 		for _, wf := range cfg.Profiles[name].Workflows {
 			file, expected := calls[wf.DestinationFile]
-			want := workflowPrefix + file + "@" + workflowSHA
+			revision := workflowSHA
+			if file == "reuseable-go-ci.yml" {
+				revision = wantCommonGoCISHA
+			}
+			want := workflowPrefix + file + "@" + revision
 			if !expected || wf.ReusableWorkflow != want || wf.PinToLatestChange {
 				t.Errorf("%s %s must use the reviewed public workflow %q, got %q", name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
@@ -881,6 +893,9 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		for _, wf := range repo.Workflows {
 			file, expected := calls[wf.DestinationFile]
 			revision := workflowSHA
+			if file == "reuseable-go-ci.yml" {
+				revision = wantCommonGoCISHA
+			}
 			if file == "reuseable-test-macos-release.yml" {
 				revision = wantMacOSPilotSHA
 			}

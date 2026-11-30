@@ -65,6 +65,46 @@ external_release_fanout:
 #   topic: blinklabs-managed          # optional: only repos with this topic
 #   marker_path: .blinklabs/profile.yml  # optional (this is the default)
 
+# Organization Go policy is passed explicitly to the public reusable workflow.
+# Binary builds are enabled by explicit targets/flags; ordinary tests compile their own code.
+go_ci_defaults: &go-test-standard-params
+  go-versions: "[\"1.26.x\",\"1.27.x\"]"
+  platforms: "[\"ubuntu-26.04\"]"
+  go-arches: "[\"\"]"
+  module-directories: "[\".\"]"
+  analysis-go-version: "1.26.x"
+  analysis-platform: "ubuntu-26.04"
+  race-go-version: "1.27.x"
+  race-platform: "ubuntu-26.04"
+  max-parallel: "2"
+  verify-modules: "true"
+  check-mod-tidy: "true"
+  check-format: "true"
+  run-vet: "true"
+  run-golangci-lint: "true"
+  run-nilaway: "true"
+  run-govulncheck: "true"
+  race-enabled: "true"
+  run-build: "false"
+  nilaway-version: "ad240b12fb4c370017eb413f0388c71f3be8722c"
+  golangci-version: "v2.15.0"
+  govulncheck-version: "v1.7.0"
+  nilaway-include-pkgs: "github.com/${{ github.repository }}"
+
+go_ci_workflow: &go-test-standard
+  destination_file: go-test.yml
+  supersedes: [golangci-lint.yml, nilaway.yml]
+  workflow_name: go-test
+  reusable_workflow: &go-test-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-go-ci.yml@715ca753c261d9ebf70aa6d3070f38091b2ebf42"
+  triggers: &go-ci-check-triggers
+    pull_request:
+    push:
+      branches: [main]
+      tags: ['v*']
+  permissions:
+    contents: read
+  params: *go-test-standard-params
+
 profiles:
   # docker-standard: the shared shape for every simple Docker wrapper repo.
   # A repo using this profile only supplies `vars` (image + description) and,
@@ -266,11 +306,8 @@ profiles:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         # No push to main: it re-ran the suite the pull request had just
         # passed. A tag still runs it, because publish needs it and the tagged
         # commit is otherwise never tested as itself.
@@ -278,11 +315,6 @@ profiles:
           pull_request:
           push:
             tags: ['v*']
-        permissions:
-          contents: read
-        params:
-          run-golangci-lint: "true"
-          run-nilaway: "true"
 
       - &go-library-release-publish
         destination_file: publish.yml
@@ -309,19 +341,7 @@ profiles:
     workflows:
       - *conventional-commits
 
-      - &go-test-standard
-        destination_file: go-test.yml
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: &go-test-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers: &go-ci-check-triggers
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-        params: &go-test-standard-params
-          run-golangci-lint: "true"
-          run-nilaway: "true"
+      - <<: *go-test-standard
 
   go-ci-race-nilaway:
     <<: *repository-standard
@@ -340,10 +360,7 @@ profiles:
             tags: ['v*.*.*']
         params:
           <<: *go-test-standard-params
-          test-flags: "-race"
           golangci-extra-args: "--build-tags e2e --tests ./test/e2e/..."
-          nilaway-version: "latest"
-          nilaway-include-pkgs: "github.com/blinklabs-io/dingo-operator"
 
       - <<: &go-service-publish
           destination_file: publish.yml
@@ -381,25 +398,13 @@ profiles:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: CI
         job_id: go-test
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
         params:
-          go-versions: '["1.26.x","1.27.x"]'
-          verify-modules: "true"
-          run-build: "true"
-          run-vet: "true"
-          test-flags: "-v -race"
-          run-golangci-lint: "true"
-          golangci-go-version: "1.26.x"
+          <<: *go-test-standard-params
+          test-flags: "-v"
 
       - destination_file: publish.yml
         pipeline: ci.yml
@@ -486,21 +491,9 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-        params:
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/tx-submit-api"
 
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
@@ -575,9 +568,6 @@ repositories:
         pipeline: ci.yml
         pipeline_name: ci
         job_id: go-test
-        params:
-          <<: *go-test-standard-params
-          nilaway-include-pkgs: "github.com/blinklabs-io/tx-submit-api-mirror"
 
       - <<: *docker-ci
         triggers:
@@ -631,23 +621,9 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-        params:
-          go-versions: '["1.26.x","1.27.x"]'
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-version: "latest"
-          nilaway-include-pkgs: "github.com/blinklabs-io/txtop"
 
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
@@ -728,12 +704,6 @@ repositories:
               - Makefile
               - Dockerfile
               - scripts/**
-        permissions:
-          contents: read
-        params:
-          <<: *go-test-standard-params
-          nilaway-version: "latest"
-          test-flags: "-race"
 
       - <<: *docker-ci
         triggers:
@@ -788,12 +758,6 @@ repositories:
       - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
-        params:
-          <<: *go-test-standard-params
-          go-versions: '["1.26.x","1.27.x"]'
-          check-format: "true"
-          nilaway-version: "latest"
-          nilaway-include-pkgs: "github.com/blinklabs-io/shai"
 
       - <<: *docker-ci
         triggers:
@@ -1015,24 +979,11 @@ repositories:
         params:
           image-name: "blinklabs-io/docker-wireguard"
 
-      - destination_file: go.yml
+      - <<: *go-test-standard
+        destination_file: go.yml
         pipeline: ci.yml
         pipeline_name: ci
         job_id: go
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-        params:
-          go-versions: '["1.26.x","1.27.x"]'
-          test-flags: "-race"
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/docker-wireguard"
 
       - destination_file: publish.yml
         pipeline: ci.yml
@@ -1167,22 +1118,18 @@ repositories:
       - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@7328ad66dec3a12676f5a9d1948fa74946712613"
         params:
           <<: *go-test-standard-params
-          go-versions: '["1.26.x","1.27.x"]'
-          platforms: '["ubuntu-26.04","windows-latest"]'
+          golangci-cgo-enabled: "true"
+          nilaway-cgo-enabled: "true"
+          nilaway-exclude-pkgs: "github.com/go-gl/glfw"
+          platforms: "[\"ubuntu-26.04\",\"windows-latest\"]"
           system-dependencies: "libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols"
-          pre-test-command: "make build"
+          test-env: "LANG=en_US.UTF-8"
           test-flags: "-v -timeout 10m"
           windows-test-packages: "./tray/setup/..."
-          test-env: "LANG=en_US.UTF-8"
-          golangci-platform: "ubuntu-26.04"
-          golangci-cgo-enabled: "true"
-          nilaway-platform: "ubuntu-26.04"
-          nilaway-cgo-enabled: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/adder"
-          nilaway-exclude-pkgs: "github.com/go-gl/glfw"
+          build-packages: "./cmd/adder"
+          build-flags: "-tags=nodbus"
 
       - <<: *docker-ci
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@7328ad66dec3a12676f5a9d1948fa74946712613"
@@ -1345,10 +1292,10 @@ repositories:
 
   # bursa is a Cardano wallet monorepo: a Go service/CLI, a Node+Go embedded web
   # UI (ui.yml), gomobile Android/iOS apps (mobile.yml, mobile-contracts.yml),
-  # and a CGO webview desktop wallet. Go CI is combined in the shared test
-  # workflow, which now supports the root Postgres service, tagged PKCS#11
-  # tests, explicit cross-build targets, the openapi module, and NilAway across
-  # the root and ui modules. The remaining repository-specific workflows are:
+  # and a CGO webview desktop wallet. The root Go CI needs Postgres and tagged
+  # PKCS#11 tests. OpenAPI uses the same template as a separate module group
+  # because CLI build targets and signer packages do not exist there. The UI
+  # keeps its native/web preparation and remains included in NilAway. The remaining repository-specific workflows are:
   #   - ci-docker.yml bundles a repo-specific image-manifest-script job beside
   #     the multi-arch build; the reusable renders only the build job.
   #   - publish.yml does Apple notarization, Windows KMS/jsign signing, the
@@ -1367,25 +1314,26 @@ repositories:
           group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
           cancel_in_progress: "true"
         params:
-          go-versions: '["1.26.x","1.27.x"]'
-          verify-modules: "true"
-          run-vet: "true"
-          nilaway-version: "latest"
-          nilaway-include-pkgs: "github.com/blinklabs-io/bursa"
-          nilaway-additional-working-directories: "ui"
-          golangci-additional-working-directories: "openapi"
-          additional-module-directories: "openapi"
-          extra-test-packages: "./internal/signer/..."
-          extra-test-flags: "-tags pkcs11 -race"
-          test-env: |-
-            BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable
-          services: |-
-            {"postgres":{"image":"postgres:16","env":{"POSTGRES_DB":"bursa_test","POSTGRES_PASSWORD":"postgres","POSTGRES_USER":"postgres"},"ports":["5432:5432"],"options":"--health-cmd \"pg_isready -U postgres -d bursa_test\" --health-interval 10s --health-timeout 5s --health-retries 5"}}
-          cross-build-go-version: "1.26.x"
           build-packages: "./cmd/bursa"
-          cross-build-targets: '[{"os":"darwin","arch":"arm64"},{"os":"freebsd","arch":"amd64"},{"os":"freebsd","arch":"arm64"},{"os":"linux","arch":"amd64"},{"os":"linux","arch":"arm64"},{"os":"windows","arch":"amd64"},{"os":"windows","arch":"arm64"}]'
-
+          cross-build-go-version: "1.26.x"
+          cross-build-targets: "[{\"os\":\"darwin\",\"arch\":\"arm64\"},{\"os\":\"freebsd\",\"arch\":\"amd64\"},{\"os\":\"freebsd\",\"arch\":\"arm64\"},{\"os\":\"linux\",\"arch\":\"amd64\"},{\"os\":\"linux\",\"arch\":\"arm64\"},{\"os\":\"windows\",\"arch\":\"amd64\"},{\"os\":\"windows\",\"arch\":\"arm64\"}]"
+          extra-test-flags: "-tags pkcs11 -race"
+          extra-test-packages: "./internal/signer/..."
+          nilaway-additional-working-directories: "ui"
+          services: "{\"postgres\":{\"image\":\"postgres:16\",\"env\":{\"POSTGRES_DB\":\"bursa_test\",\"POSTGRES_PASSWORD\":\"postgres\",\"POSTGRES_USER\":\"postgres\"},\"ports\":[\"5432:5432\"],\"options\":\"--health-cmd \\\"pg_isready -U postgres -d bursa_test\\\" --health-interval 10s --health-timeout 5s --health-retries 5\"}}"
+          test-env: "BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable"
     additional_workflows:
+      # OpenAPI is a separate module without the CLI build and signer test targets.
+      - <<: *go-test-standard
+        destination_file: go-test-openapi.yml
+        supersedes: []
+        workflow_name: Go checks (OpenAPI)
+        triggers:
+          pull_request:
+        params:
+          <<: *go-test-standard-params
+          module-directories: '["openapi"]'
+
       - destination_file: test-macos-release.yml
         workflow_name: "test-macos-release"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-test-macos-release.yml@a80f7002ed898be8536905f5a59002fce59890c4"
@@ -1508,9 +1456,9 @@ repositories:
           contents: write
           pull-requests: write
 
-      - destination_file: antithesis-go-test.yml
+      - <<: *go-test-standard
+        destination_file: antithesis-go-test.yml
         workflow_name: "Antithesis Go tests"
-        reusable_workflow: *go-test-caller
         triggers:
           pull_request:
             paths:
@@ -1521,13 +1469,11 @@ repositories:
               - antithesis/dingo-praos/**
         params:
           <<: *go-test-standard-params
-          working-directory: "antithesis/dingo-praos"
-          test-flags: "-race"
-          nilaway-version: "latest"
+          module-directories: "[\"antithesis/dingo-praos\"]"
 
-      - destination_file: archive-demo-go-test.yml
+      - <<: *go-test-standard
+        destination_file: archive-demo-go-test.yml
         workflow_name: "Archive demo Go checks"
-        reusable_workflow: *go-test-caller
         triggers:
           pull_request:
             paths:
@@ -1536,12 +1482,12 @@ repositories:
             branches: [main]
             paths:
               - dingo-archive-demo/**
+          # Compile the Docker-backed suite without starting its local devnet.
         params:
           <<: *go-test-standard-params
-          working-directory: "dingo-archive-demo"
-          # Compile the Docker-backed suite without starting its local devnet.
-          test-flags: "-race -tags=archive_demo -run=^$"
-          nilaway-version: "latest"
+          test-flags: "-run=^$"
+          module-directories: "[\"dingo-archive-demo\"]"
+          test-tags: "archive_demo"
 
   # cardano-up is a Go command line utility for managing Cardano services for
   # local development. Its CI (conventional commits, go-test, golangci-lint,
@@ -1558,9 +1504,6 @@ repositories:
       - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
-        params:
-          <<: *go-test-standard-params
-          nilaway-include-pkgs: "github.com/blinklabs-io/cardano-up"
 
       - <<: *docker-ci
         triggers:
@@ -1672,10 +1615,8 @@ repositories:
             tags: ['v*']
         params:
           <<: *go-test-standard-params
-          submodules: "true"
-          test-flags: "-race"
-          nilaway-include-pkgs: "github.com/blinklabs-io/plutigo"
           nilaway-exclude-file-docstrings: "<nilaway skip stack-machine>"
+          submodules: "true"
 
       - <<: &go-library-tag-publish
           destination_file: publish.yml
@@ -1705,9 +1646,8 @@ repositories:
           group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
           cancel_in_progress: "true"
         params:
-          go-arches: '["amd64","386"]'
+          go-arches: "[\"amd64\",\"386\"]"
           submodules: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/gouroboros"
       publish.yml:
         params:
           submodules: "true"
@@ -1721,16 +1661,12 @@ repositories:
         pipeline: ci.yml
         pipeline_name: ci
         job_id: go-test
-        permissions:
-          contents: read
         params:
           <<: *go-test-standard-params
-          submodules: "true"
-          pre-test-command: "make prepare-blueprint-testdata"
-          extra-test-packages: "./conformance/..."
           extra-test-flags: "-race -timeout 15m -v"
-          golangci-go-version: "1.26.x"
-          nilaway-include-pkgs: "github.com/blinklabs-io/ouroboros-mock"
+          extra-test-packages: "./conformance/..."
+          pre-test-command: "make prepare-blueprint-testdata"
+          submodules: "true"
 
       - destination_file: publish.yml
         pipeline: ci.yml
@@ -1762,9 +1698,7 @@ repositories:
   - name: blinklabs-io/bark
     <<: *repository-standard
     workflows:
-      - destination_file: go-test.yml
-        workflow_name: go-test
-        reusable_workflow: *go-test-caller
+      - <<: *go-test-standard
         triggers:
           pull_request:
             branches: [main]
@@ -1772,11 +1706,6 @@ repositories:
             branches: [main]
         params:
           <<: *go-test-standard-params
-          go-versions: '["1.26.x","1.27.x"]'
-          verify-modules: "true"
-          run-build: "true"
-          run-vet: "true"
-          check-format: "true"
           run-buf-checks: "true"
 
       - *conventional-commits
@@ -1801,7 +1730,6 @@ repositories:
         job_id: go-test
         params:
           <<: *go-test-standard-params
-          nilaway-include-pkgs: "github.com/blinklabs-io/cardano-models"
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
   - name: blinklabs-io/go-bip39
@@ -1815,8 +1743,6 @@ repositories:
         job_id: go-test
         params:
           <<: *go-test-standard-params
-          check-format: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/go-bip39"
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
   - name: blinklabs-io/merkle-patricia-forestry
@@ -1828,9 +1754,6 @@ repositories:
         pipeline: ci.yml
         pipeline_name: ci
         job_id: go-test
-        params:
-          <<: *go-test-standard-params
-          nilaway-include-pkgs: "github.com/blinklabs-io/merkle-patricia-forestry"
 
       - *go-library-release-publish
   - name: blinklabs-io/dmq-lib
@@ -1843,23 +1766,12 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: ci
         job_id: go-test
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-
         params:
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/dmq-lib"
+          <<: *go-test-standard-params
       - destination_file: publish.yml
         needs: [go-test]
         pipeline: ci.yml
@@ -1884,8 +1796,6 @@ repositories:
         job_id: go-test
         params:
           <<: *go-test-standard-params
-          run-race-test: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/cdnsd"
       - *conventional-commits
 
       - destination_file: govulncheck.yml
@@ -1944,8 +1854,8 @@ repositories:
         type: ansible-role
         role: cdnsd
         refs: [roles/cdnsd/README.md]
-  # go-scls has root and cmd/scls Go modules, each running tests, golangci-lint,
-  # and NilAway in one reusable job. Its Docker smoke test remains local.
+  # go-scls has root and cmd/scls Go modules, each using the same staged Go CI
+  # template for tests, lint and deeper analysis. Its Docker smoke test remains local.
   - name: blinklabs-io/go-scls
     settings:
       delete_branch_on_merge: true
@@ -1956,37 +1866,16 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
-        supersedes: [golangci-lint.yml, nilaway.yml]
+      - <<: *go-test-standard
         workflow_name: "Go checks (root module)"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
-        params:
-          test-flags: "-race"
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-version: "latest"
-          nilaway-include-pkgs: "github.com/blinklabs-io/go-scls"
 
-      - destination_file: go-test-cmd-scls.yml
+      - <<: *go-test-standard
+        destination_file: go-test-cmd-scls.yml
         workflow_name: "Go checks (cmd/scls module)"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
         params:
-          test-flags: "-race"
-          working-directory: "cmd/scls"
-          run-golangci-lint: "true"
-          run-nilaway: "true"
-          nilaway-version: "latest"
+          <<: *go-test-standard-params
           nilaway-include-pkgs: "github.com/blinklabs-io/go-scls/cmd/scls"
+          module-directories: "[\"cmd/scls\"]"
 
       - destination_file: publish.yml
         workflow_name: publish
@@ -2016,32 +1905,11 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: golangci-lint.yml
-        pipeline: ci.yml
-        pipeline_name: ci
-        workflow_name: golangci-lint
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-golangci-lint.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers: *go-ci-check-triggers
-        permissions:
-          contents: read
-      - destination_file: go-test.yml
-        pipeline: ci.yml
-        needs: [golangci-lint]
-        workflow_name: go-test
-        reusable_workflow: *go-test-caller
-        triggers: *go-ci-check-triggers
-        permissions:
-          contents: read
-      - destination_file: nilaway.yml
-        pipeline: ci.yml
-        needs: [golangci-lint]
-        workflow_name: nilaway
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-nilaway.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers: *go-ci-check-triggers
-        permissions:
-          contents: read
+      - <<: *go-test-standard
+        destination_file: ci.yml
+        supersedes: [go-test.yml, golangci-lint.yml, nilaway.yml]
         params:
-          include-pkgs: "github.com/blinklabs-io/bluefin"
+          <<: *go-test-standard-params
       - <<: *docker-ci
         triggers:
           pull_request:
@@ -2065,13 +1933,6 @@ repositories:
         pipeline: ci.yml
         pipeline_name: CI
         job_id: go-test
-        params:
-          <<: *go-test-standard-params
-          go-versions: '["1.26.x","1.27.x"]'
-          golangci-go-version: "1.26.x"
-          check-format: "true"
-          nilaway-go-version: "1.26.x"
-          nilaway-include-pkgs: "github.com/blinklabs-io/nview"
 
       - <<: *docker-ci
         triggers:
@@ -2116,23 +1977,15 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: go-test.yml
+      - <<: *go-test-standard
         pipeline: ci.yml
         pipeline_name: CI
         job_id: go-test
-        supersedes: [golangci-lint.yml, nilaway.yml]
-        workflow_name: "go-test"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         triggers:
           pull_request:
           push:
             branches: [main]
             tags: ['v*.*.*']
-        params:
-          run-golangci-lint: "true"
-          check-format: "true"
-          run-nilaway: "true"
-          nilaway-include-pkgs: "github.com/blinklabs-io/vpn-indexer"
 
       - destination_file: publish.yml
         pipeline: ci.yml
@@ -2195,13 +2048,10 @@ repositories:
       - <<: *go-test-standard
         supersedes: [golangci-lint.yml]
         params:
-          go-versions: '["1.26.x","1.27.x"]'
-          platforms: '["ubuntu-26.04","macos-latest","windows-latest"]'
-          pre-test-command: "make build"
-          test-flags: "-v -race -timeout 10m"
-          run-golangci-lint: "true"
-          golangci-go-version: "1.26.x"
-          golangci-platform: "ubuntu-26.04"
+          <<: *go-test-standard-params
+          platforms: "[\"ubuntu-26.04\",\"macos-latest\",\"windows-latest\"]"
+          test-flags: "-v -timeout 10m"
+          build-packages: "."
 
       - destination_file: govulncheck.yml
         workflow_name: "govulncheck"
@@ -2227,38 +2077,17 @@ repositories:
       - branch: main
         <<: *branch_protection_defaults
     workflows:
-      - destination_file: go-test.yml
-        workflow_name: go-test
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-test.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+      - <<: *go-test-standard
         triggers:
           pull_request:
             branches: [main]
           push:
             branches: [main]
         params:
-          go-versions: '["1.26.x","1.27.x"]'
-          platforms: '["ubuntu-26.04","windows-latest"]'
-          check-mod-tidy: "true"
-          verify-modules: "true"
-          run-vet: "true"
-          run-golangci-lint: "true"
-          golangci-platform: "ubuntu-26.04"
-          golangci-go-version: "1.26.x"
-          check-format: "true"
-          run-build: "true"
+          <<: *go-test-standard-params
           build-packages: "./cmd/dns-cli"
-          run-race-test: "true"
-          forbidden-go-imports: 'github.com/Salvionied/apollo([^/]|$)'
-      - destination_file: golangci-lint.yml
-        workflow_name: golangci-lint
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-golangci-lint.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          pull_request:
-            branches: [main]
-          push:
-            branches: [main]
-        permissions:
-          contents: read
+          forbidden-go-imports: "github.com/Salvionied/apollo([^/]|$)"
+          platforms: "[\"ubuntu-26.04\",\"windows-latest\"]"
       - *conventional-commits
 
   # Public, active repositories onboarded to baseline governance. Their
