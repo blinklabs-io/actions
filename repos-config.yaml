@@ -95,7 +95,7 @@ go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
   supersedes: [golangci-lint.yml, nilaway.yml]
   workflow_name: go-test
-  reusable_workflow: &go-test-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-go-ci.yml@715ca753c261d9ebf70aa6d3070f38091b2ebf42"
+  reusable_workflow: &go-test-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-go-ci.yml@97950cff2d80bf9bb35bb7911ea68eebb547bb2a"
   triggers: &go-ci-check-triggers
     pull_request:
     push:

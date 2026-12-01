@@ -32,7 +32,7 @@ func loadRealConfig(t *testing.T) Config {
 	return cfg
 }
 
-const wantCommonGoCISHA = "715ca753c261d9ebf70aa6d3070f38091b2ebf42"
+const wantCommonGoCISHA = "97950cff2d80bf9bb35bb7911ea68eebb547bb2a"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
