@@ -654,7 +654,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		workflowPrefix        = "blinklabs-io/shared-actions/.github/workflows/"
 		workflowSHA           = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 		flutterAPKWorkflowSHA = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
-		dockerCIPilotSHA      = "3e23f23926d6b0d9a06481ad534587741d635797"
+		dockerCIPilotSHA      = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 	)
 	wantCalls := map[string]map[string]string{
 		"blinklabs-io/tx-submit-api": {
