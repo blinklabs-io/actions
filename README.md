@@ -8,6 +8,33 @@ The engine reads `repos-config.yaml`, and for each active repository it
 reconciles repository settings, collaborators, team grants, branch protection, and the
 generated workflow wrapper files directly on that repository's default branch.
 
+## Governed Go CI
+
+`go_ci_defaults` in `repos-config.yaml` is the organization baseline. The
+`go_ci_workflow` anchor passes those values to the reviewed common Go CI
+implementation in `shared-actions`. Library, service and application profiles
+reuse that same definition. Parameter overrides merge by key; a repository
+records only its actual module, platform, preparation or build differences.
+
+The stages are formatting/module integrity, then source preparation and a Linux
+baseline with module tidiness, vet, lint and normal tests. A passing baseline
+unlocks the remaining matrix, NilAway/vulnerability analysis, race tests,
+additional suites and configured binary builds. The baseline combination is
+excluded from the remaining matrix. Every enabled stage must pass before the
+common caller succeeds.
+
+Module verification checks dependency-cache integrity. Tidiness checks that
+`go.mod` and `go.sum` match the prepared source. Normal tests compile their own
+packages. Binary target packages, build flags or cross-build targets enable
+explicit builds after the baseline; libraries do not repeat an identical build.
+The shared implementation documents each input and stage in
+[its Go CI contract](https://github.com/blinklabs-io/shared-actions/blob/97950cff2d80bf9bb35bb7911ea68eebb547bb2a/docs/go-ci.md).
+
+The existing event filters, publishing dependencies and repository-specific
+suites remain in this configuration. A separate OpenAPI module group uses the
+same Go template without inheriting CLI-only build targets or signer tests.
+Dingo remains in the configuration assessment with `sync_paused: true`.
+
 ## Runtime requirements
 
 - Go ≥ 1.26
