@@ -91,9 +91,12 @@ go_ci_defaults: &go-test-standard-params
   govulncheck-version: "v1.7.0"
   nilaway-include-pkgs: "github.com/${{ github.repository }}"
 
-docker_ci_defaults: &docker-ci-pilot-params
-  architectures: '["amd64","arm64"]'
+docker_ci_validation: &docker-ci-validation-params
   check-dockerfile: "true"
+
+docker_ci_defaults: &docker-ci-pilot-params
+  <<: *docker-ci-validation-params
+  architectures: '["amd64","arm64"]'
 
 go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
@@ -513,6 +516,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-validation-params
           image-name: "blinklabs-io/tx-submit-api"
 
       - destination_file: publish.yml
@@ -878,6 +882,7 @@ repositories:
           - cardano-tracer
           - cardano-submit-api
         params:
+          <<: *docker-ci-validation-params
           image-name: blinklabs-io/${{ matrix.image }}
           build-target: ${{ matrix.image }}
       publish.yml:
@@ -1110,6 +1115,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-service-paths
         params:
+          <<: *docker-ci-validation-params
           image-name: "blinklabs-io/adder"
 
       - destination_file: publish.yml
