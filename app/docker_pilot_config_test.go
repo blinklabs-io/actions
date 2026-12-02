@@ -1,21 +1,70 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
 
+func TestDockerCIPathFiltersIncludeDockerInputs(t *testing.T) {
+	tmpl, err := newWorkflowTemplate(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range loadRealConfig(t).Repositories {
+		for _, wf := range repo.Workflows {
+			if wf.DestinationFile != "ci-docker.yml" {
+				continue
+			}
+			t.Run(repo.Name, func(t *testing.T) {
+				rendered, err := renderWorkflow(tmpl, wf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var output struct {
+					Triggers map[string]struct {
+						Paths []string `yaml:"paths"`
+					} `yaml:"on"`
+				}
+				if err := yaml.Unmarshal(rendered, &output); err != nil {
+					t.Fatal(err)
+				}
+				pullRequest, present := output.Triggers["pull_request"]
+				if !present {
+					t.Fatal("ci-docker.yml must run on pull requests")
+				}
+				if pullRequest.Paths == nil {
+					return
+				}
+				for _, path := range []string{"Dockerfile", ".dockerignore", ".github/workflows/ci-docker.yml"} {
+					if !slices.Contains(pullRequest.Paths, path) {
+						t.Errorf("ci-docker.yml does not run when %s changes", path)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestDockerPilotWorkflowSettings(t *testing.T) {
 	cases := map[string]map[string]any{
+		"blinklabs-io/adder": {},
 		"blinklabs-io/bursa": {
+			"architectures":    `["amd64","arm64"]`,
 			"pre-build-script": ".github/scripts/test-image-manifests.sh",
 			"max-parallel":     1,
 		},
 		"blinklabs-io/dingo-operator": {
+			"architectures":    `["amd64","arm64"]`,
 			"pre-build-script": nil,
 			"max-parallel":     nil,
 		},
+		"blinklabs-io/docker-cardano-node": {
+			"build-target": "${{ matrix.image }}",
+			"image-name":   "blinklabs-io/${{ matrix.image }}",
+		},
+		"blinklabs-io/tx-submit-api": {},
 	}
 	tmpl, err := newWorkflowTemplate(t)
 	if err != nil {
@@ -41,9 +90,10 @@ func TestDockerPilotWorkflowSettings(t *testing.T) {
 			if err := yaml.Unmarshal(rendered, &output); err != nil {
 				t.Fatal(err)
 			}
-			wantInputs["architectures"] = `["amd64","arm64"]`
 			wantInputs["check-dockerfile"] = true
-			wantInputs["image-name"] = repo.Name
+			if _, exists := wantInputs["image-name"]; !exists {
+				wantInputs["image-name"] = repo.Name
+			}
 			with := output.Jobs["orchestrate"].With
 			for name, want := range wantInputs {
 				if got, present := with[name]; got != want || present != (want != nil) {
