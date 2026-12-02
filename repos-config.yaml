@@ -144,12 +144,13 @@ profiles:
       - &docker-ci
         destination_file: ci-docker.yml
         workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@4ada2c7957ca5e1c73ded876b955000f057b8c57"
         triggers:
           pull_request:
             branches: [main]
-            paths:
+            paths: &docker-ci-base-paths
               - Dockerfile
+              - .dockerignore
               - .github/workflows/ci-docker.yml
         params:
           image-name: "blinklabs-io/${image}"
@@ -499,14 +500,13 @@ repositories:
         pipeline: ci.yml
         pipeline_name: ci
 
-      - destination_file: ci-docker.yml
-        workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+      - <<: *docker-ci
         triggers:
           pull_request:
             branches: [main]
-            paths:
+            paths: &docker-ci-go-service-paths
               - Dockerfile
+              - .dockerignore
               - cmd/**
               - docs/**
               - internal/**
@@ -577,13 +577,7 @@ repositories:
         triggers:
           pull_request:
             branches: [main]
-            paths:
-              - Dockerfile
-              - cmd/**
-              - docs/**
-              - internal/**
-              - go.*
-              - .github/workflows/ci-docker.yml
+            paths: *docker-ci-go-service-paths
         params:
           image-name: "blinklabs-io/tx-submit-api-mirror"
 
@@ -629,14 +623,13 @@ repositories:
         pipeline: ci.yml
         pipeline_name: ci
 
-      - destination_file: ci-docker.yml
-        workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+      - <<: *docker-ci
         triggers:
           pull_request:
             branches: [main]
-            paths:
+            paths: &docker-ci-go-root-paths
               - Dockerfile
+              - .dockerignore
               - '*.go'
               - go.*
               - .github/workflows/ci-docker.yml
@@ -715,6 +708,7 @@ repositories:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - '**/*.go'
               - go.*
               - scripts/**
@@ -767,11 +761,7 @@ repositories:
         triggers:
           pull_request:
             branches: [main]
-            paths:
-              - Dockerfile
-              - '*.go'
-              - go.*
-              - .github/workflows/ci-docker.yml
+            paths: *docker-ci-go-root-paths
         params:
           image-name: "blinklabs-io/shai"
 
@@ -798,6 +788,7 @@ repositories:
             - main
             paths:
             - Dockerfile
+            - .dockerignore
             - config/**
             - .github/workflows/ci-docker.yml
       publish.yml:
@@ -858,9 +849,7 @@ repositories:
             branches:
             - main
             - release/**
-            paths:
-            - Dockerfile
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-base-paths
     release_fanout:
       - repo: blinklabs-io/cardano-up-packages
         type: cardano-up-package
@@ -877,8 +866,9 @@ repositories:
             branches:
             - main
             - release/**
-            paths:
+            paths: &docker-ci-image-config-paths
             - Dockerfile
+            - .dockerignore
             - bin/**
             - config/**
             - .github/workflows/ci-docker.yml
@@ -917,11 +907,7 @@ repositories:
           pull_request:
             branches:
             - main
-            paths:
-            - Dockerfile
-            - bin/**
-            - config/**
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-image-config-paths
   - name: blinklabs-io/docker-cardano-db-sync
     profile: docker-standard-fanout
     vars:
@@ -933,11 +919,7 @@ repositories:
           pull_request:
             branches:
             - main
-            paths:
-            - Dockerfile
-            - bin/**
-            - config/**
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-image-config-paths
       publish.yml:
         triggers:
           push:
@@ -967,14 +949,13 @@ repositories:
     workflows:
       - *conventional-commits
 
-      - destination_file: ci-docker.yml
-        workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+      - <<: *docker-ci
         triggers:
           pull_request:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - 'bin/**'
               - 'cmd/**'
               - 'internal/**'
@@ -1030,11 +1011,7 @@ repositories:
           pull_request:
             branches:
             - main
-            paths:
-            - Dockerfile
-            - bin/**
-            - config/**
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-image-config-paths
       publish.yml:
         params:
           prerelease-pattern: -pre-
@@ -1069,11 +1046,7 @@ repositories:
             branches:
             - main
             - release/**
-            paths:
-            - Dockerfile
-            - bin/**
-            - config/**
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-image-config-paths
         params:
           build-target: kupo
       publish.yml:
@@ -1092,11 +1065,7 @@ repositories:
             branches:
             - main
             - release/**
-            paths:
-            - Dockerfile
-            - bin/**
-            - config/**
-            - .github/workflows/ci-docker.yml
+            paths: *docker-ci-image-config-paths
         params:
           build-target: ogmios
       publish.yml:
@@ -1136,17 +1105,10 @@ repositories:
           build-flags: "-tags=nodbus"
 
       - <<: *docker-ci
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@7328ad66dec3a12676f5a9d1948fa74946712613"
         triggers:
           pull_request:
             branches: [main]
-            paths:
-              - Dockerfile
-              - cmd/**
-              - docs/**
-              - internal/**
-              - go.*
-              - .github/workflows/ci-docker.yml
+            paths: *docker-ci-go-service-paths
         params:
           image-name: "blinklabs-io/adder"
 
@@ -1327,12 +1289,12 @@ repositories:
           test-env: "BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable"
     additional_workflows:
       - <<: *docker-ci
-        reusable_workflow: &docker-ci-pilot-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@4ada2c7957ca5e1c73ded876b955000f057b8c57"
         triggers:
           pull_request:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - '*.go'
               - cmd/**
               - internal/**
@@ -1541,6 +1503,7 @@ repositories:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - Makefile
               - cmd/**
               - docs/**
@@ -1844,6 +1807,7 @@ repositories:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - README.md
               - cmd/**
               - docs/**
@@ -1941,6 +1905,8 @@ repositories:
         params:
           <<: *go-test-standard-params
       - <<: *docker-ci
+        # Bluefin retains its reviewed pin while its rollout is deferred.
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         triggers:
           pull_request:
             branches: [main]
@@ -1968,11 +1934,7 @@ repositories:
         triggers:
           pull_request:
             branches: [main]
-            paths:
-              - Dockerfile
-              - '*.go'
-              - go.*
-              - .github/workflows/ci-docker.yml
+            paths: *docker-ci-go-root-paths
         params:
           image-name: "blinklabs-io/nview"
 
@@ -2048,19 +2010,11 @@ repositories:
           docker-image: "blinklabs/vpn-indexer"
           description: "VPN indexer"
 
-      - destination_file: ci-docker.yml
-        workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+      - <<: *docker-ci
         triggers:
           pull_request:
             branches: [main]
-            paths:
-              - Dockerfile
-              - cmd/**
-              - docs/**
-              - internal/**
-              - go.*
-              - .github/workflows/ci-docker.yml
+            paths: *docker-ci-go-service-paths
         params:
           image-name: "blinklabs-io/vpn-indexer"
   # dingoctl: build.yml (multi-OS artifact build, no Dockerfile) and
@@ -2168,12 +2122,12 @@ repositories:
     profile: go-ci-race-nilaway
     additional_workflows:
       - <<: *docker-ci
-        reusable_workflow: *docker-ci-pilot-caller
         triggers:
           pull_request:
             branches: [main]
             paths:
               - Dockerfile
+              - .dockerignore
               - api/**
               - cmd/**
               - internal/**

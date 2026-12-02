@@ -34,6 +34,7 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantCommonGoCISHA = "97950cff2d80bf9bb35bb7911ea68eebb547bb2a"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
+const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
 const wantMacOSPilotSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
@@ -578,7 +579,11 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 					}
 				}
 				file, expected := dockerCalls[wf.DestinationFile]
-				want := sharedPrefix + file + "@" + dockerSHA
+				sha := dockerSHA
+				if wf.DestinationFile == "ci-docker.yml" {
+					sha = wantDockerCISHA
+				}
+				want := sharedPrefix + file + "@" + sha
 				if !expected || wf.ReusableWorkflow != want {
 					t.Errorf("%s %s must use the reviewed public Docker workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 				}
@@ -589,6 +594,9 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 				sha := wantAdderSharedReusableSHA
 				if file == "reuseable-go-ci.yml" {
 					sha = wantCommonGoCISHA
+				}
+				if file == "reuseable-ci-docker-multiarch.yml" {
+					sha = wantDockerCISHA
 				}
 				if file == "reuseable-conventional-commits.yml" {
 					sha = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
@@ -654,7 +662,6 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		workflowPrefix        = "blinklabs-io/shared-actions/.github/workflows/"
 		workflowSHA           = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 		flutterAPKWorkflowSHA = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
-		dockerCIPilotSHA      = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 	)
 	wantCalls := map[string]map[string]string{
 		"blinklabs-io/tx-submit-api": {
@@ -902,9 +909,8 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			if file == "reuseable-test-macos-release.yml" {
 				revision = wantMacOSPilotSHA
 			}
-			if file == "reuseable-ci-docker-multiarch.yml" &&
-				(repo.Name == "blinklabs-io/bursa" || repo.Name == "blinklabs-io/dingo-operator") {
-				revision = dockerCIPilotSHA
+			if file == "reuseable-ci-docker-multiarch.yml" && repo.Name != "blinklabs-io/bluefin" {
+				revision = wantDockerCISHA
 			}
 			if repo.Name == "blinklabs-io/adder-mobile" && wf.DestinationFile == "publish.yml" {
 				revision = flutterAPKWorkflowSHA
