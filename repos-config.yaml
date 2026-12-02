@@ -91,6 +91,10 @@ go_ci_defaults: &go-test-standard-params
   govulncheck-version: "v1.7.0"
   nilaway-include-pkgs: "github.com/${{ github.repository }}"
 
+docker_ci_defaults: &docker-ci-pilot-params
+  architectures: '["amd64","arm64"]'
+  check-dockerfile: "true"
+
 go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
   supersedes: [golangci-lint.yml, nilaway.yml]
@@ -1295,9 +1299,8 @@ repositories:
   # and a CGO webview desktop wallet. The root Go CI needs Postgres and tagged
   # PKCS#11 tests. OpenAPI uses the same template as a separate module group
   # because CLI build targets and signer packages do not exist there. The UI
-  # keeps its native/web preparation and remains included in NilAway. The remaining repository-specific workflows are:
-  #   - ci-docker.yml bundles a repo-specific image-manifest-script job beside
-  #     the multi-arch build; the reusable renders only the build job.
+  # keeps its native/web preparation and remains included in NilAway. The
+  # remaining repository-specific workflows are:
   #   - publish.yml does Apple notarization, Windows KMS/jsign signing, the
   #     webview desktop wallet (.pkg/.msi/webkit2gtk), and release provenance.
   #   - ui.yml (Node web bundle + embedded Go) and mobile.yml /
@@ -1323,6 +1326,33 @@ repositories:
           services: "{\"postgres\":{\"image\":\"postgres:16\",\"env\":{\"POSTGRES_DB\":\"bursa_test\",\"POSTGRES_PASSWORD\":\"postgres\",\"POSTGRES_USER\":\"postgres\"},\"ports\":[\"5432:5432\"],\"options\":\"--health-cmd \\\"pg_isready -U postgres -d bursa_test\\\" --health-interval 10s --health-timeout 5s --health-retries 5\"}}"
           test-env: "BURSA_TEST_POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/bursa_test?sslmode=disable"
     additional_workflows:
+      - <<: *docker-ci
+        reusable_workflow: &docker-ci-pilot-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@4ada2c7957ca5e1c73ded876b955000f057b8c57"
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - '*.go'
+              - cmd/**
+              - internal/**
+              - go.*
+              - .github/scripts/**
+              - .github/workflows/ci-docker.yml
+              - .github/workflows/publish.yml
+        permissions:
+          contents: read
+        concurrency:
+          group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
+          cancel_in_progress: "true"
+        params:
+          <<: *docker-ci-pilot-params
+          image-name: blinklabs-io/bursa
+          # Check that each manifest references the exact tags its publisher builds.
+          pre-build-script: .github/scripts/test-image-manifests.sh
+          # Keep Bursa's architecture builds serialized within each PR run.
+          max-parallel: "1"
+
       # OpenAPI is a separate module without the CLI build and signer test targets.
       - <<: *go-test-standard
         destination_file: go-test-openapi.yml
@@ -2136,6 +2166,24 @@ repositories:
     profile: repository-standard-pinned
   - name: blinklabs-io/dingo-operator
     profile: go-ci-race-nilaway
+    additional_workflows:
+      - <<: *docker-ci
+        reusable_workflow: *docker-ci-pilot-caller
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - api/**
+              - cmd/**
+              - internal/**
+              - go.*
+              - .github/workflows/ci-docker.yml
+        permissions:
+          contents: read
+        params:
+          <<: *docker-ci-pilot-params
+          image-name: blinklabs-io/dingo-operator
   - name: blinklabs-io/dns-protocol
     profile: repository-standard
   - name: blinklabs-io/demo
