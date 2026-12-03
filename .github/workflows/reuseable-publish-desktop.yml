@@ -871,7 +871,7 @@ jobs:
         # Distinct category per arch: upload-sarif keys results by category, so a
         # shared category would let the arm64 upload overwrite the amd64 one.
         if: always() && inputs.enable-trivy-scan && steps.meta.outputs.version != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4 https://github.com/github/codeql-action/releases/tag/codeql-bundle-v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5 https://github.com/github/codeql-action/releases/tag/codeql-bundle-v4.39.5
         with:
           sarif_file: 'trivy-results-${{ matrix.arch }}.sarif'
           category: 'trivy-${{ matrix.arch }}'
