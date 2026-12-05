@@ -7,7 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestDockerCIPathFiltersIncludeDockerInputs(t *testing.T) {
+func TestDockerCIWorkflowDefaults(t *testing.T) {
 	tmpl, err := newWorkflowTemplate(t)
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +26,9 @@ func TestDockerCIPathFiltersIncludeDockerInputs(t *testing.T) {
 					Triggers map[string]struct {
 						Paths []string `yaml:"paths"`
 					} `yaml:"on"`
+					Jobs map[string]struct {
+						With map[string]any `yaml:"with"`
+					} `yaml:"jobs"`
 				}
 				if err := yaml.Unmarshal(rendered, &output); err != nil {
 					t.Fatal(err)
@@ -33,6 +36,18 @@ func TestDockerCIPathFiltersIncludeDockerInputs(t *testing.T) {
 				pullRequest, present := output.Triggers["pull_request"]
 				if !present {
 					t.Fatal("ci-docker.yml must run on pull requests")
+				}
+				var wantValidation any = true
+				switch repo.Name {
+				case "blinklabs-io/bluefin":
+					wantValidation = nil
+				case "blinklabs-io/docker-cardano-db-sync", "blinklabs-io/docker-cardano-wallet":
+					wantValidation = false
+				}
+				validation, configured := output.Jobs["orchestrate"].With["check-dockerfile"]
+				if validation != wantValidation || configured != (wantValidation != nil) {
+					t.Errorf("ci-docker.yml check-dockerfile = %#v (present: %t), want %#v",
+						validation, configured, wantValidation)
 				}
 				if pullRequest.Paths == nil {
 					return

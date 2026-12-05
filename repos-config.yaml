@@ -91,11 +91,11 @@ go_ci_defaults: &go-test-standard-params
   govulncheck-version: "v1.7.0"
   nilaway-include-pkgs: "github.com/${{ github.repository }}"
 
-docker_ci_validation: &docker-ci-validation-params
+docker_ci_defaults: &docker-ci-default-params
   check-dockerfile: "true"
 
-docker_ci_defaults: &docker-ci-pilot-params
-  <<: *docker-ci-validation-params
+docker_ci_pilot_params: &docker-ci-pilot-params
+  <<: *docker-ci-default-params
   architectures: '["amd64","arm64"]'
 
 go_ci_workflow: &go-test-standard
@@ -156,6 +156,7 @@ profiles:
               - .dockerignore
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/${image}"
 
       - &docker-publish
@@ -516,7 +517,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
-          <<: *docker-ci-validation-params
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/tx-submit-api"
 
       - destination_file: publish.yml
@@ -583,6 +584,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-service-paths
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/tx-submit-api-mirror"
 
       - <<: *go-service-publish
@@ -638,6 +640,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/txtop"
 
       - destination_file: publish.yml
@@ -720,6 +723,7 @@ repositories:
         permissions:
           contents: read
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/cardano-txpump"
 
       - <<: *go-service-publish
@@ -767,6 +771,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-root-paths
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/shai"
 
       - <<: *go-service-publish
@@ -882,7 +887,7 @@ repositories:
           - cardano-tracer
           - cardano-submit-api
         params:
-          <<: *docker-ci-validation-params
+          <<: *docker-ci-default-params
           image-name: blinklabs-io/${{ matrix.image }}
           build-target: ${{ matrix.image }}
       publish.yml:
@@ -913,6 +918,9 @@ repositories:
             branches:
             - main
             paths: *docker-ci-image-config-paths
+        params:
+          # Undefined runtime library paths fail BuildKit validation.
+          check-dockerfile: "false"
   - name: blinklabs-io/docker-cardano-db-sync
     profile: docker-standard-fanout
     vars:
@@ -925,6 +933,9 @@ repositories:
             branches:
             - main
             paths: *docker-ci-image-config-paths
+        params:
+          # Undefined runtime library paths fail BuildKit validation.
+          check-dockerfile: "false"
       publish.yml:
         triggers:
           push:
@@ -967,6 +978,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/docker-wireguard"
 
       - <<: *go-test-standard
@@ -1115,7 +1127,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-service-paths
         params:
-          <<: *docker-ci-validation-params
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/adder"
 
       - destination_file: publish.yml
@@ -1518,6 +1530,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/cardano-up"
 
       - <<: *go-service-publish
@@ -1821,6 +1834,7 @@ repositories:
               - go.*
               - .github/workflows/ci-docker.yml
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/cdnsd"
 
       - <<: *go-service-publish
@@ -1942,6 +1956,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-root-paths
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/nview"
 
       - <<: *go-service-publish
@@ -2022,6 +2037,7 @@ repositories:
             branches: [main]
             paths: *docker-ci-go-service-paths
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/vpn-indexer"
   # dingoctl: build.yml (multi-OS artifact build, no Dockerfile) and
   # publish.yml (GoReleaser + cosign + Homebrew tap) doesn't map to a shared
