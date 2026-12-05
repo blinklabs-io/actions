@@ -32,7 +32,7 @@ func loadRealConfig(t *testing.T) Config {
 	return cfg
 }
 
-const wantCommonGoCISHA = "97950cff2d80bf9bb35bb7911ea68eebb547bb2a"
+const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 

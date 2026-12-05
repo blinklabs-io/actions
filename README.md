@@ -28,7 +28,7 @@ Module verification checks dependency-cache integrity. Tidiness checks that
 packages. Binary target packages, build flags or cross-build targets enable
 explicit builds after the baseline; libraries do not repeat an identical build.
 The shared implementation documents each input and stage in
-[its Go CI contract](https://github.com/blinklabs-io/shared-actions/blob/97950cff2d80bf9bb35bb7911ea68eebb547bb2a/docs/go-ci.md).
+[its Go CI contract](https://github.com/blinklabs-io/shared-actions/blob/7ebd68e55a53f960089bb1f648a023cec8b523bf/docs/go-ci.md).
 
 The existing event filters, publishing dependencies and repository-specific
 suites remain in this configuration. A separate OpenAPI module group uses the
