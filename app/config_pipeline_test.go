@@ -35,6 +35,7 @@ func loadRealConfig(t *testing.T) Config {
 const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
+const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
 const wantMacOSPilotSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
@@ -580,6 +581,9 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 				}
 				file, expected := dockerCalls[wf.DestinationFile]
 				sha := dockerSHA
+				if file == "reuseable-publish-docker-multiarch.yml" {
+					sha = wantDockerPublisherSHA
+				}
 				if wf.DestinationFile == "ci-docker.yml" {
 					sha = wantDockerCISHA
 				}
@@ -878,6 +882,9 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		for _, wf := range cfg.Profiles[name].Workflows {
 			file, expected := calls[wf.DestinationFile]
 			revision := workflowSHA
+			if file == "reuseable-publish.yml" {
+				revision = wantDockerPublisherSHA
+			}
 			if file == "reuseable-go-ci.yml" {
 				revision = wantCommonGoCISHA
 			}
@@ -903,6 +910,9 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		for _, wf := range repo.Workflows {
 			file, expected := calls[wf.DestinationFile]
 			revision := workflowSHA
+			if file == "reuseable-publish.yml" {
+				revision = wantDockerPublisherSHA
+			}
 			if file == "reuseable-go-ci.yml" {
 				revision = wantCommonGoCISHA
 			}
