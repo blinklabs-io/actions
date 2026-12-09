@@ -162,7 +162,7 @@ profiles:
       - &docker-publish
         destination_file: publish.yml
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             branches: [main]
@@ -377,7 +377,7 @@ profiles:
           needs: [go-test]
           if: github.event_name == 'push'
           workflow_name: "publish"
-          reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+          reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         pipeline_name: CI
         job_id: publish
         triggers: *dingo-operator-ci-triggers
@@ -422,7 +422,7 @@ profiles:
         needs: [go-test]
         if: startsWith(github.ref, 'refs/tags/')
         workflow_name: publish
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           pull_request:
           push:
@@ -525,7 +525,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             branches: [main]
@@ -648,7 +648,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             branches: [main]
@@ -992,7 +992,7 @@ repositories:
         needs: [go]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             branches: [main]
@@ -1536,7 +1536,7 @@ repositories:
       - <<: *go-service-publish
         # This workflow receives tap-write credentials, so pin its reviewed
         # revision.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             branches: [main]
@@ -1893,7 +1893,7 @@ repositories:
 
       - destination_file: publish.yml
         workflow_name: publish
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           push:
             tags: ['v*.*.*']
@@ -2007,7 +2007,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
         triggers:
           pull_request:
           push:
