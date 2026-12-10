@@ -505,6 +505,7 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 		"go-test.yml":              "reuseable-go-ci.yml",
 		"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 		"publish.yml":              "reuseable-publish-desktop.yml",
+		"linux-packages.yml":       "reuseable-build-linux-packages.yml",
 		"release-fanout.yml":       "reuseable-release-dispatch.yml",
 		"test-macos-release.yml":   "reuseable-test-macos-release.yml",
 	}
@@ -604,6 +605,9 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 				}
 				if file == "reuseable-conventional-commits.yml" {
 					sha = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+				}
+				if file == "reuseable-build-linux-packages.yml" {
+					sha = wantDesktopReusableSHA
 				}
 				if file == "reuseable-publish-desktop.yml" {
 					sha = wantDesktopReusableSHA
