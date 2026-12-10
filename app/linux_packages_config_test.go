@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -62,7 +61,7 @@ func TestAdderLinuxPackagePipeline(t *testing.T) {
 			t.Fatal(err)
 		}
 		job := rendered.Jobs["linux-packages"]
-		if !strings.HasSuffix(job.Uses, "@"+wantDesktopReusableSHA) || job.With["config"] != checks.Params["config"] || len(job.Secrets) != 0 {
+		if job.Uses != checks.ReusableWorkflow || job.With["config"] != checks.Params["config"] || len(job.Secrets) != 0 {
 			t.Fatalf("unexpected generated package job: %+v", job)
 		}
 		if len(job.Permissions) != 1 || job.Permissions["contents"] != "read" {
