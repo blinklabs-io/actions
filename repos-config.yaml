@@ -1130,6 +1130,19 @@ repositories:
           <<: *docker-ci-default-params
           image-name: "blinklabs-io/adder"
 
+      - destination_file: linux-packages.yml
+        pipeline: ci.yml
+        needs: [go-test]
+        if: github.event_name == 'pull_request'
+        workflow_name: "linux-packages"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-build-linux-packages.yml@122d8fe8f79076a3d81bdb0b72f68d8f07c99fc3"
+        triggers:
+          pull_request:
+        permissions:
+          contents: read
+        params:
+          config: "packaging/linux/packages.json"
+
       - destination_file: publish.yml
         pipeline: ci.yml
         needs: [go-test]
@@ -1147,7 +1160,7 @@ repositories:
         # SHA ("cannot find workflow"), which fails the caller before any job is
         # created. Always pin to a commit that lands on main (the squash/merge
         # commit), never to a feature-branch commit.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@122d8fe8f79076a3d81bdb0b72f68d8f07c99fc3"
         triggers:
           push:
             branches: [main]
@@ -1183,6 +1196,7 @@ repositories:
           certificate-key-name: CERTIFICATE_KEY_NAME
         params:
           application-name: "adder"
+          linux-package-config: "packaging/linux/packages.json"
           macos-release-config: &adder_macos_config '{"artifact_type":"pkg","artifact_basename":"adder","build":{"binaries":[{"name":"adder","module":".","package":"./cmd/adder","cgo":false,"tags":["nodbus"]},{"name":"adder-tray","module":".","package":"./cmd/adder-tray","cgo":true,"tags":[]}]},"metadata":{"application_name":"Adder","bundle_id":"io.blinklabs.adder","executable":"adder-tray","icon_name":"adder","cli_symlink":"adder"},"icon":".github/assets/Adder.icns"}'
           docker-image: "blinklabs/adder"
           description: "Adder is a tool for tailing the Cardano blockchain and emitting events"
