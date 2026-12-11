@@ -11,8 +11,8 @@ import (
 
 func TestCommonGoBaselineAcrossConfiguredRepositories(t *testing.T) {
 	cfg := loadRealConfig(t)
-	if len(cfg.Repositories) != 68 {
-		t.Fatalf("configured repositories = %d, want 68", len(cfg.Repositories))
+	if len(cfg.Repositories) != 69 {
+		t.Fatalf("configured repositories = %d, want 69", len(cfg.Repositories))
 	}
 	callers := 0
 	for _, repo := range cfg.Repositories {
@@ -43,8 +43,8 @@ func TestCommonGoBaselineAcrossConfiguredRepositories(t *testing.T) {
 			}
 		}
 	}
-	if callers != 32 {
-		t.Fatalf("common Go callers = %d, want 32", callers)
+	if callers != 33 {
+		t.Fatalf("common Go callers = %d, want 33", callers)
 	}
 }
 

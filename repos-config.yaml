@@ -1757,6 +1757,19 @@ repositories:
           <<: *go-test-standard-params
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
+  - name: blinklabs-io/cardano-mithril
+    <<: *repository-standard
+    workflows:
+      - *conventional-commits
+
+      - <<: *go-test-standard
+        pipeline: ci.yml
+        pipeline_name: ci
+        job_id: go-test
+        params:
+          <<: *go-test-standard-params
+      - <<: *go-library-tag-publish
+        permissions: *go-library-release-permissions
   - name: blinklabs-io/merkle-patricia-forestry
     <<: *repository-standard
     workflows:
