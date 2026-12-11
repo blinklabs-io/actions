@@ -425,7 +425,11 @@ func TestDingoctlGoChecks(t *testing.T) {
 }
 
 func TestTagOnlyLibraryPublishers(t *testing.T) {
-	libraries := map[string]bool{"blinklabs-io/cardano-models": true, "blinklabs-io/go-bip39": true}
+	libraries := map[string]bool{
+		"blinklabs-io/cardano-mithril": true,
+		"blinklabs-io/cardano-models":  true,
+		"blinklabs-io/go-bip39":        true,
+	}
 	for _, repo := range loadRealConfig(t).Repositories {
 		if !libraries[repo.Name] {
 			continue
@@ -787,6 +791,11 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"check-versions.yml":       "reuseable-check-versions-packages.yml",
 		},
 		"blinklabs-io/go-bip39": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
+			"publish.yml":              "reuseable-go-library-release.yml",
+		},
+		"blinklabs-io/cardano-mithril": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
