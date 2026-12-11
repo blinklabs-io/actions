@@ -1757,6 +1757,51 @@ repositories:
           <<: *go-test-standard-params
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
+  - name: blinklabs-io/cardano-mithril
+    settings:
+      delete_branch_on_merge: true
+    collaborators: []
+    branch_protection:
+      - branch: main
+        <<: *branch_protection_defaults
+    workflows:
+      - destination_file: conventional-commits.yml
+        workflow_name: "Conventional Commits"
+        reusable_workflow: "blinklabs-io/actions/.github/workflows/reuseable-conventional-commits.yml@main"
+        triggers:
+          pull_request:
+        permissions:
+          contents: read
+
+      - destination_file: go-test.yml
+        pipeline: ci.yml
+        pipeline_name: ci
+        job_id: go-test
+        workflow_name: "go-test"
+        reusable_workflow: "blinklabs-io/actions/.github/workflows/reuseable-go-test.yml@main"
+        supersedes: [golangci-lint.yml, nilaway.yml]
+        triggers:
+          pull_request:
+          push:
+            branches: [main]
+            tags: ['v*']
+        params:
+          run-golangci-lint: "true"
+          run-nilaway: "true"
+          nilaway-include-pkgs: "github.com/blinklabs-io/cardano-mithril"
+      - destination_file: publish.yml
+        needs: [go-test]
+        pipeline: ci.yml
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        workflow_name: "publish"
+        reusable_workflow: "blinklabs-io/actions/.github/workflows/reuseable-go-library-release.yml@e3dee08bef03cc5e245e18069f48644a6084a4f3"
+        triggers:
+          push:
+            tags: ['v*.*.*']
+        permissions:
+          contents: write
+          id-token: write
+          attestations: write
   - name: blinklabs-io/merkle-patricia-forestry
     <<: *repository-standard
     workflows:
