@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -8,6 +9,28 @@ import (
 )
 
 func TestDockerCIWorkflowDefaults(t *testing.T) {
+	cases := map[string]map[string]any{
+		"blinklabs-io/go-scls": {
+			"smoke-test-script": ".github/scripts/test-image.sh",
+		},
+		"blinklabs-io/handshake-node": {
+			"smoke-test-script": ".github/scripts/test-image.sh",
+			"scan-image":        true,
+			"build-args":        "VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}\nCOMMIT_HASH=${{ github.sha }}",
+		},
+		"blinklabs-io/handshake-prometheus-exporter": {},
+		"blinklabs-io/adder":                         {},
+		"blinklabs-io/bursa": {
+			"pre-build-script": ".github/scripts/test-image-manifests.sh",
+			"max-parallel":     1,
+		},
+		"blinklabs-io/dingo-operator": {},
+		"blinklabs-io/docker-cardano-node": {
+			"build-target": "${{ matrix.image }}",
+			"image-name":   "blinklabs-io/${{ matrix.image }}",
+		},
+		"blinklabs-io/tx-submit-api": {},
+	}
 	tmpl, err := newWorkflowTemplate(t)
 	if err != nil {
 		t.Fatal(err)
@@ -17,6 +40,8 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 			if wf.DestinationFile != "ci-docker.yml" {
 				continue
 			}
+			overrides, tracked := cases[repo.Name]
+			delete(cases, repo.Name)
 			t.Run(repo.Name, func(t *testing.T) {
 				rendered, err := renderWorkflow(tmpl, wf)
 				if err != nil {
@@ -37,19 +62,31 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 				if !present {
 					t.Fatal("ci-docker.yml must run on pull requests")
 				}
-				var wantValidation any = true
+				with := output.Jobs["orchestrate"].With
+				want := map[string]any{
+					"check-dockerfile":  true,
+					"architectures":     nil,
+					"pre-build-script":  nil,
+					"max-parallel":      nil,
+					"smoke-test-script": nil,
+					"scan-image":        nil,
+				}
 				switch repo.Name {
 				case "blinklabs-io/bluefin":
-					wantValidation = nil
+					want["check-dockerfile"] = nil
 				case "blinklabs-io/docker-cardano-db-sync", "blinklabs-io/docker-cardano-wallet":
-					wantValidation = false
+					want["check-dockerfile"] = false
 				}
-				validation, configured := output.Jobs["orchestrate"].With["check-dockerfile"]
-				if validation != wantValidation || configured != (wantValidation != nil) {
-					t.Errorf("ci-docker.yml check-dockerfile = %#v (present: %t), want %#v",
-						validation, configured, wantValidation)
+				if tracked {
+					want["image-name"] = repo.Name
+					maps.Copy(want, overrides)
 				}
-				with := output.Jobs["orchestrate"].With
+				for name, value := range want {
+					if got, present := with[name]; got != value || present != (value != nil) {
+						t.Errorf("ci-docker.yml input %q = %#v (present: %t), want %#v (present: %t)",
+							name, got, present, value, value != nil)
+					}
+				}
 				if script, ok := with["smoke-test-script"].(string); ok && pullRequest.Paths != nil && !slices.Contains(pullRequest.Paths, script) {
 					t.Errorf("Docker CI must run when %s changes", script)
 				}
@@ -64,78 +101,7 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestDockerPilotWorkflowSettings(t *testing.T) {
-	cases := map[string]map[string]any{
-		"blinklabs-io/go-scls": {
-			"smoke-test-script": ".github/scripts/test-image.sh",
-			"scan-image":        nil,
-		},
-		"blinklabs-io/handshake-node": {
-			"smoke-test-script": ".github/scripts/test-image.sh",
-			"scan-image":        true,
-			"build-args":        "VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}\nCOMMIT_HASH=${{ github.sha }}",
-		},
-		"blinklabs-io/handshake-prometheus-exporter": {
-			"smoke-test-script": nil,
-			"scan-image":        nil,
-		},
-		"blinklabs-io/adder": {},
-		"blinklabs-io/bursa": {
-			"architectures":    `["amd64","arm64"]`,
-			"pre-build-script": ".github/scripts/test-image-manifests.sh",
-			"max-parallel":     1,
-		},
-		"blinklabs-io/dingo-operator": {
-			"architectures":    `["amd64","arm64"]`,
-			"pre-build-script": nil,
-			"max-parallel":     nil,
-		},
-		"blinklabs-io/docker-cardano-node": {
-			"build-target": "${{ matrix.image }}",
-			"image-name":   "blinklabs-io/${{ matrix.image }}",
-		},
-		"blinklabs-io/tx-submit-api": {},
-	}
-	tmpl, err := newWorkflowTemplate(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, repo := range loadRealConfig(t).Repositories {
-		wantInputs, ok := cases[repo.Name]
-		if !ok {
-			continue
-		}
-		delete(cases, repo.Name)
-		t.Run(repo.Name, func(t *testing.T) {
-			wf := findWorkflow(t, repo.Workflows, "ci-docker.yml")
-			rendered, err := renderWorkflow(tmpl, wf)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var output struct {
-				Jobs map[string]struct {
-					With map[string]any `yaml:"with"`
-				} `yaml:"jobs"`
-			}
-			if err := yaml.Unmarshal(rendered, &output); err != nil {
-				t.Fatal(err)
-			}
-			wantInputs["check-dockerfile"] = true
-			if _, exists := wantInputs["image-name"]; !exists {
-				wantInputs["image-name"] = repo.Name
-			}
-			with := output.Jobs["orchestrate"].With
-			for name, want := range wantInputs {
-				if got, present := with[name]; got != want || present != (want != nil) {
-					t.Errorf("ci-docker.yml input %q = %#v (present: %t), want %#v (present: %t)",
-						name, got, present, want, want != nil)
-				}
-			}
-		})
-	}
 	if len(cases) != 0 {
-		t.Errorf("missing Docker pilot repositories: %v", cases)
+		t.Errorf("missing Docker CI repositories: %v", cases)
 	}
 }

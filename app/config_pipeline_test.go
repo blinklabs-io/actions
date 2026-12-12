@@ -34,8 +34,7 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
-const wantDockerCIOptionsSHA = "162af5a88ddc3d3e693556e2574cd8b06859bd74"
-const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
+const wantDockerCISHA = "162af5a88ddc3d3e693556e2574cd8b06859bd74"
 const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
@@ -953,10 +952,6 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			}
 			if file == "reuseable-ci-docker-multiarch.yml" && repo.Name != "blinklabs-io/bluefin" {
 				revision = wantDockerCISHA
-				switch repo.Name {
-				case "blinklabs-io/go-scls", "blinklabs-io/handshake-node", "blinklabs-io/handshake-prometheus-exporter":
-					revision = wantDockerCIOptionsSHA
-				}
 			}
 			if repo.Name == "blinklabs-io/adder-mobile" && wf.DestinationFile == "publish.yml" {
 				revision = flutterAPKWorkflowSHA

@@ -94,10 +94,6 @@ go_ci_defaults: &go-test-standard-params
 docker_ci_defaults: &docker-ci-default-params
   check-dockerfile: "true"
 
-docker_ci_pilot_params: &docker-ci-pilot-params
-  <<: *docker-ci-default-params
-  architectures: '["amd64","arm64"]'
-
 go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
   supersedes: [golangci-lint.yml, nilaway.yml]
@@ -147,7 +143,7 @@ profiles:
       - &docker-ci
         destination_file: ci-docker.yml
         workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@4ada2c7957ca5e1c73ded876b955000f057b8c57"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
         triggers:
           pull_request:
             branches: [main]
@@ -1326,7 +1322,7 @@ repositories:
           group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
           cancel_in_progress: "true"
         params:
-          <<: *docker-ci-pilot-params
+          <<: *docker-ci-default-params
           image-name: blinklabs-io/bursa
           # Check that each manifest references the exact tags its publisher builds.
           pre-build-script: .github/scripts/test-image-manifests.sh
@@ -1907,7 +1903,6 @@ repositories:
           module-directories: "[\"cmd/scls\"]"
 
       - <<: *docker-ci
-        reusable_workflow: &docker-ci-options-ref "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
         triggers:
           pull_request:
             branches: [main]
@@ -2158,7 +2153,6 @@ repositories:
     profile: repository-standard
     additional_workflows:
       - <<: *docker-ci
-        reusable_workflow: *docker-ci-options-ref
         triggers:
           pull_request:
             branches: [main]
@@ -2190,7 +2184,6 @@ repositories:
     profile: repository-standard
     additional_workflows:
       - <<: *docker-ci
-        reusable_workflow: *docker-ci-options-ref
         triggers:
           pull_request:
             branches: [main]
@@ -2237,7 +2230,7 @@ repositories:
         permissions:
           contents: read
         params:
-          <<: *docker-ci-pilot-params
+          <<: *docker-ci-default-params
           image-name: blinklabs-io/dingo-operator
   - name: blinklabs-io/dns-protocol
     profile: repository-standard
