@@ -1905,7 +1905,7 @@ repositories:
           module-directories: "[\"cmd/scls\"]"
 
       - <<: *docker-ci
-        reusable_workflow: &docker-ci-options-ref "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@b528d013a3058993347e80c13af7f7a45e18cab7"
+        reusable_workflow: &docker-ci-options-ref "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
         triggers:
           pull_request:
             branches: [main]

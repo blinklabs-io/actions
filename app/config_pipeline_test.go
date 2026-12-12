@@ -34,7 +34,7 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
-const wantDockerCIOptionsSHA = "b528d013a3058993347e80c13af7f7a45e18cab7"
+const wantDockerCIOptionsSHA = "162af5a88ddc3d3e693556e2574cd8b06859bd74"
 const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
