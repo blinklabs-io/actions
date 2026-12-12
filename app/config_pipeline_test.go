@@ -34,7 +34,7 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
-const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
+const wantDockerCISHA = "162af5a88ddc3d3e693556e2574cd8b06859bd74"
 const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
 const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
@@ -424,11 +424,24 @@ func TestDingoctlGoChecks(t *testing.T) {
 	t.Fatal("dingoctl is missing from repos-config.yaml")
 }
 
+func TestMithrilNilAwayScope(t *testing.T) {
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.Name == "blinklabs-io/cardano-mithril-stm" {
+			wf := findWorkflow(t, repo.Workflows, "go-test.yml")
+			if got := wf.Params["nilaway-include-pkgs"]; got != "github.com/blinklabs-io/cardano-mithril" {
+				t.Fatalf("NilAway should follow the go.mod module path, got %q", got)
+			}
+			return
+		}
+	}
+	t.Fatal("missing cardano-mithril-stm governance entry")
+}
+
 func TestTagOnlyLibraryPublishers(t *testing.T) {
 	libraries := map[string]bool{
-		"blinklabs-io/cardano-mithril": true,
-		"blinklabs-io/cardano-models":  true,
-		"blinklabs-io/go-bip39":        true,
+		"blinklabs-io/cardano-mithril-stm": true,
+		"blinklabs-io/cardano-models":      true,
+		"blinklabs-io/go-bip39":            true,
 	}
 	for _, repo := range loadRealConfig(t).Repositories {
 		if !libraries[repo.Name] {
@@ -739,7 +752,16 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-module-release.yml",
 		},
+		"blinklabs-io/handshake-node": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+		},
+		"blinklabs-io/handshake-prometheus-exporter": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+		},
 		"blinklabs-io/go-scls": {
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"go-test-cmd-scls.yml":     "reuseable-go-ci.yml",
@@ -795,7 +817,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
-		"blinklabs-io/cardano-mithril": {
+		"blinklabs-io/cardano-mithril-stm": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",

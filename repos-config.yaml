@@ -94,10 +94,6 @@ go_ci_defaults: &go-test-standard-params
 docker_ci_defaults: &docker-ci-default-params
   check-dockerfile: "true"
 
-docker_ci_pilot_params: &docker-ci-pilot-params
-  <<: *docker-ci-default-params
-  architectures: '["amd64","arm64"]'
-
 go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
   supersedes: [golangci-lint.yml, nilaway.yml]
@@ -147,7 +143,7 @@ profiles:
       - &docker-ci
         destination_file: ci-docker.yml
         workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@4ada2c7957ca5e1c73ded876b955000f057b8c57"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
         triggers:
           pull_request:
             branches: [main]
@@ -1326,7 +1322,7 @@ repositories:
           group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
           cancel_in_progress: "true"
         params:
-          <<: *docker-ci-pilot-params
+          <<: *docker-ci-default-params
           image-name: blinklabs-io/bursa
           # Check that each manifest references the exact tags its publisher builds.
           pre-build-script: .github/scripts/test-image-manifests.sh
@@ -1757,7 +1753,7 @@ repositories:
           <<: *go-test-standard-params
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
-  - name: blinklabs-io/cardano-mithril
+  - name: blinklabs-io/cardano-mithril-stm
     <<: *repository-standard
     workflows:
       - *conventional-commits
@@ -1768,6 +1764,8 @@ repositories:
         job_id: go-test
         params:
           <<: *go-test-standard-params
+          # The module path in go.mod still uses the original repository name.
+          nilaway-include-pkgs: "github.com/blinklabs-io/cardano-mithril"
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
   - name: blinklabs-io/merkle-patricia-forestry
@@ -1882,7 +1880,7 @@ repositories:
         role: cdnsd
         refs: [roles/cdnsd/README.md]
   # go-scls has root and cmd/scls Go modules, each using the same staged Go CI
-  # template for tests, lint and deeper analysis. Its Docker smoke test remains local.
+  # template for tests, lint and deeper analysis. The CLI owns its image smoke assertions.
   - name: blinklabs-io/go-scls
     settings:
       delete_branch_on_merge: true
@@ -1903,6 +1901,26 @@ repositories:
           <<: *go-test-standard-params
           nilaway-include-pkgs: "github.com/blinklabs-io/go-scls/cmd/scls"
           module-directories: "[\"cmd/scls\"]"
+
+      - <<: *docker-ci
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - .dockerignore
+              - .github/workflows/ci-docker.yml
+              - '**/*.go'
+              - cmd/**
+              - go.*
+              - Makefile
+              - .github/scripts/test-image.sh
+        permissions:
+          contents: read
+        params:
+          <<: *docker-ci-default-params
+          image-name: blinklabs-io/go-scls
+          smoke-test-script: .github/scripts/test-image.sh
 
       - destination_file: publish.yml
         workflow_name: publish
@@ -2133,6 +2151,23 @@ repositories:
     profile: repository-standard
   - name: blinklabs-io/handshake-prometheus-exporter
     profile: repository-standard
+    additional_workflows:
+      - <<: *docker-ci
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - .dockerignore
+              - .github/workflows/ci-docker.yml
+              - requirements.txt
+              - hsd-monitor.py
+              - compose.yaml
+        permissions:
+          contents: read
+        params:
+          <<: *docker-ci-default-params
+          image-name: blinklabs-io/handshake-prometheus-exporter
   - name: blinklabs-io/vpn-frontend
     profile: repository-standard
   - name: blinklabs-io/vpn-contracts
@@ -2147,6 +2182,30 @@ repositories:
     profile: go-ci-verified
   - name: blinklabs-io/handshake-node
     profile: repository-standard
+    additional_workflows:
+      - <<: *docker-ci
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - .dockerignore
+              - .github/workflows/ci-docker.yml
+              - '**/*.go'
+              - '**/go.*'
+              - .github/workflows/publish.yml
+              - Makefile
+              - .github/scripts/test-image.sh
+        permissions:
+          contents: read
+        params:
+          <<: *docker-ci-default-params
+          image-name: blinklabs-io/handshake-node
+          smoke-test-script: .github/scripts/test-image.sh
+          scan-image: "true"
+          build-args: |
+            VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
+            COMMIT_HASH=${{ github.sha }}
   - name: blinklabs-io/treasury-proposal
     profile: repository-standard
   - name: blinklabs-io/actions
@@ -2171,7 +2230,7 @@ repositories:
         permissions:
           contents: read
         params:
-          <<: *docker-ci-pilot-params
+          <<: *docker-ci-default-params
           image-name: blinklabs-io/dingo-operator
   - name: blinklabs-io/dns-protocol
     profile: repository-standard
