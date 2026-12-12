@@ -950,7 +950,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			if file == "reuseable-test-macos-release.yml" {
 				revision = wantMacOSPilotSHA
 			}
-			if file == "reuseable-ci-docker-multiarch.yml" && repo.Name != "blinklabs-io/bluefin" {
+			if file == "reuseable-ci-docker-multiarch.yml" {
 				revision = wantDockerCISHA
 			}
 			if repo.Name == "blinklabs-io/adder-mobile" && wf.DestinationFile == "publish.yml" {

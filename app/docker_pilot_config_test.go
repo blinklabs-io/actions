@@ -10,6 +10,7 @@ import (
 
 func TestDockerCIWorkflowDefaults(t *testing.T) {
 	cases := map[string]map[string]any{
+		"blinklabs-io/bluefin": {},
 		"blinklabs-io/go-scls": {
 			"smoke-test-script": ".github/scripts/test-image.sh",
 		},
@@ -72,8 +73,6 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 					"scan-image":        nil,
 				}
 				switch repo.Name {
-				case "blinklabs-io/bluefin":
-					want["check-dockerfile"] = nil
 				case "blinklabs-io/docker-cardano-db-sync", "blinklabs-io/docker-cardano-wallet":
 					want["check-dockerfile"] = false
 				}

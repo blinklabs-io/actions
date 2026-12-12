@@ -1956,12 +1956,11 @@ repositories:
         params:
           <<: *go-test-standard-params
       - <<: *docker-ci
-        # Bluefin retains its reviewed pin while its rollout is deferred.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         triggers:
           pull_request:
             branches: [main]
         params:
+          <<: *docker-ci-default-params
           image-name: "blinklabs-io/bluefin"
   # bluefin: publish.yml does inline Windows (jsign + Google Cloud KMS) and
   # macOS (codesign + notarytool + .app bundling) signing that doesn't match
