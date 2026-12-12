@@ -188,6 +188,11 @@ func TestDefaultBranchFailureStopsManagedWrites(t *testing.T) {
 			case strings.HasSuffix(req.URL.Path, "/protection"):
 				switch req.Method {
 				case "GET":
+					if len(events) > 0 && events[len(events)-1] == "protect branch" {
+						events = append(events, "verify protection")
+						_, _ = io.WriteString(r, `{"allow_force_pushes":{"enabled":false},"required_pull_request_reviews":{"required_approving_review_count":1}}`)
+						break
+					}
 					events = append(events, "observe protection")
 					if protectionFails {
 						r.WriteHeader(403)
@@ -216,7 +221,7 @@ func TestDefaultBranchFailureStopsManagedWrites(t *testing.T) {
 		})})
 		report := newDriftReport(io.Discard)
 		err := reconcileRepositories(context.Background(), client, []RepoConfig{{Name: "example/project", Settings: RepoSettings{DefaultBranch: github.String("main")}, BranchProtection: []BranchProtection{{Branch: "main", RequiredApprovingReviewCount: 1}}, Workflows: []WorkflowConfig{{DestinationFile: "ci.yml", ReusableWorkflow: "example/ci/.github/workflows/test.yml@main"}}}}, report)
-		want := []string{"observe protection", "protect branch", "select branch"}
+		want := []string{"observe protection", "protect branch", "verify protection", "select branch"}
 		wantReads := 2
 		if protectionFails {
 			want = []string{"observe protection"}
@@ -271,6 +276,10 @@ func TestLinearHistoryEnablesMergeMethodBeforeProtection(t *testing.T) {
 						}
 						_, _ = io.WriteString(r, `{}`)
 					case strings.HasSuffix(req.URL.Path, "/protection") && req.Method == http.MethodGet:
+						if protected {
+							_, _ = io.WriteString(r, `{"allow_force_pushes":{"enabled":false},"required_linear_history":{"enabled":true},"required_pull_request_reviews":{}}`)
+							return r.Result(), nil
+						}
 						r.WriteHeader(http.StatusNotFound)
 						_, _ = io.WriteString(r, `{"message":"Branch not protected"}`)
 					case strings.HasSuffix(req.URL.Path, "/protection") && req.Method == http.MethodPut:

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,4 +130,103 @@ func branchProtectionDiff(current *github.Protection, desired BranchProtection) 
 	boolField("required_conversation_resolution", current.GetRequiredConversationResolution() != nil && current.GetRequiredConversationResolution().Enabled, desired.RequiredConversationResolution)
 	boolField("lock_branch", current.GetLockBranch() != nil && current.GetLockBranch().GetEnabled(), desired.LockBranch)
 	return strings.Join(before, "\n"), strings.Join(after, "\n")
+}
+
+// REST replaces the complete restriction set. A missing restriction and a
+// configured restriction with no allowed actors have different meanings.
+func pushRestrictions(p *github.Protection) *github.BranchRestrictionsRequest {
+	if p == nil || p.Restrictions == nil {
+		return nil
+	}
+	r := p.Restrictions
+	out := &github.BranchRestrictionsRequest{
+		Users: make([]string, 0, len(r.Users)),
+		Teams: make([]string, 0, len(r.Teams)),
+		Apps:  make([]string, 0, len(r.Apps)),
+	}
+	for _, u := range r.Users {
+		out.Users = append(out.Users, u.GetLogin())
+	}
+	for _, t := range r.Teams {
+		out.Teams = append(out.Teams, t.GetSlug())
+	}
+	for _, a := range r.Apps {
+		out.Apps = append(out.Apps, a.GetSlug())
+	}
+	sort.Strings(out.Users)
+	sort.Strings(out.Teams)
+	sort.Strings(out.Apps)
+	return out
+}
+
+// REST can report enabled when the general branch rule is disabled. Only
+// request the count needed to guard replacement, never the actor identities.
+const forcePushRuleQuery = `query ForcePushRule($owner: String!, $repo: String!, $ref: String!) {
+  repository(owner: $owner, name: $repo) {
+    ref(qualifiedName: $ref) {
+      branchProtectionRule {
+        allowsForcePushes
+        bypassForcePushAllowances(first: 1) { totalCount }
+      }
+    }
+  }
+}`
+
+func observeBranchProtection(ctx context.Context, client *github.Client, owner, repo, branch string) (*github.Protection, int, error) {
+	path := fmt.Sprintf("repos/%s/%s/branches/%s/protection", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(branch))
+	req, err := client.NewRequest(http.MethodGet, path, nil)
+	if err != nil {
+		return nil, 0, errors.New("could not prepare branch protection observation")
+	}
+	// The SDK uses a bool, which cannot distinguish false from a missing value.
+	var raw struct {
+		github.Protection
+		ForcePushes *struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"allow_force_pushes"`
+	}
+	res, err := client.Do(ctx, req, &raw)
+	if err != nil && res != nil && res.StatusCode == http.StatusNotFound && branchIsUnprotected(err) {
+		return nil, 0, nil
+	}
+	if err != nil || raw.ForcePushes == nil || raw.ForcePushes.Enabled == nil {
+		return nil, 0, errors.New("could not observe branch protection")
+	}
+	current := &raw.Protection
+	current.AllowForcePushes = &github.AllowForcePushes{Enabled: *raw.ForcePushes.Enabled}
+	if !current.AllowForcePushes.Enabled {
+		return current, 0, nil
+	}
+	body := struct {
+		Query     string            `json:"query"`
+		Variables map[string]string `json:"variables"`
+	}{forcePushRuleQuery, map[string]string{"owner": owner, "repo": repo, "ref": "refs/heads/" + branch}}
+	req, err = client.NewRequest(http.MethodPost, "graphql", body)
+	if err != nil {
+		return nil, 0, errors.New("could not prepare force-push check")
+	}
+	req.Header.Set("Accept", "application/json")
+	var result struct {
+		Data struct {
+			Repository struct {
+				Ref struct {
+					BranchProtectionRule struct {
+						AllowsForcePushes         *bool
+						BypassForcePushAllowances struct{ TotalCount *int }
+					}
+				}
+			}
+		}
+		Errors []json.RawMessage
+	}
+	if _, err := client.Do(ctx, req, &result); err != nil || len(result.Errors) > 0 {
+		return nil, 0, errors.New("could not verify branch protection")
+	}
+	rule := result.Data.Repository.Ref.BranchProtectionRule
+	count := rule.BypassForcePushAllowances.TotalCount
+	if rule.AllowsForcePushes == nil || count == nil || *count < 0 || (!*rule.AllowsForcePushes && *count == 0) {
+		return nil, 0, errors.New("incomplete or inconsistent force-push rule")
+	}
+	current.AllowForcePushes.Enabled = *rule.AllowsForcePushes
+	return current, *count, nil
 }
