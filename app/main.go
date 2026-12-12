@@ -1064,13 +1064,12 @@ func syncBranchProtection(ctx context.Context, client *github.Client, owner, rep
 			continue
 		}
 		// Observe current state first so unmodeled settings can be preserved.
-		current, getResponse, getErr := client.Repositories.GetBranchProtection(ctx, owner, repo, bp.Branch)
-
-		if getErr == nil && current == nil {
+		current, exceptions, getErr := observeBranchProtection(ctx, client, owner, repo, bp.Branch)
+		if getErr != nil {
 			if report := reportFromContext(ctx); report != nil {
 				report.change("branch protection", bp.Branch, "", "").status = "unchecked"
 			}
-			failures = errors.Join(failures, errors.New("branch protection response was empty"))
+			failures = errors.Join(failures, getErr)
 			continue
 		}
 
@@ -1084,29 +1083,7 @@ func syncBranchProtection(ctx context.Context, client *github.Client, owner, rep
 			LockBranch:                     github.Bool(bp.LockBranch),
 		}
 
-		// Preserve existing push restrictions to avoid silently clearing them
-		// on every unrelated update. The GitHub API replaces the full protection
-		// object on PUT, so omitting Restrictions would remove all push rules.
-		if getErr == nil && current.Restrictions != nil {
-			r := current.Restrictions
-			userLogins := make([]string, 0, len(r.Users))
-			for _, u := range r.Users {
-				userLogins = append(userLogins, u.GetLogin())
-			}
-			teamSlugs := make([]string, 0, len(r.Teams))
-			for _, t := range r.Teams {
-				teamSlugs = append(teamSlugs, t.GetSlug())
-			}
-			appSlugs := make([]string, 0, len(r.Apps))
-			for _, a := range r.Apps {
-				appSlugs = append(appSlugs, a.GetSlug())
-			}
-			req.Restrictions = &github.BranchRestrictionsRequest{
-				Users: userLogins,
-				Teams: teamSlugs,
-				Apps:  appSlugs,
-			}
-		}
+		req.Restrictions = pushRestrictions(current)
 
 		if len(bp.RequiredStatusChecks) > 0 {
 			req.RequiredStatusChecks = &github.RequiredStatusChecks{
@@ -1131,26 +1108,19 @@ func syncBranchProtection(ctx context.Context, client *github.Client, owner, rep
 			req.RequiredPullRequestReviews = prReq
 		}
 
-		if getErr != nil && (getResponse == nil || getResponse.StatusCode != http.StatusNotFound || !branchIsUnprotected(getErr)) {
-			if report := reportFromContext(ctx); report != nil {
-				report.change("branch protection", bp.Branch, "", "").status = "unchecked"
-			}
-			failures = errors.Join(failures, errors.New("could not observe branch protection"))
-			continue
-		}
 		before, after := branchProtectionDiff(current, bp)
 		var entry *driftEntry
 		if report := reportFromContext(ctx); report != nil {
 			entry = report.change("branch protection", bp.Branch, before, after)
 		}
-		if getErr == nil && before == "" {
+		if current != nil && before == "" {
 			if entry != nil {
 				entry.status = "matched"
 			}
 			syncLogf(ctx, "Branch protection on %s already matches desired state.\n", bp.Branch)
 			continue
 		}
-		if hasUnmanagedProtection(current) {
+		if exceptions > 0 || hasUnmanagedProtection(current) {
 			if entry != nil {
 				entry.status = "skipped"
 			}
@@ -1159,7 +1129,7 @@ func syncBranchProtection(ctx context.Context, client *github.Client, owner, rep
 		}
 
 		action := "Updating"
-		if getErr != nil {
+		if current == nil {
 			action = "Creating"
 		}
 		syncLogf(ctx, "  %s branch protection on %s...\n", action, bp.Branch)
@@ -1175,6 +1145,23 @@ func syncBranchProtection(ctx context.Context, client *github.Client, owner, rep
 				entry.status = "failed"
 			}
 			failures = errors.Join(failures, errors.New("could not update branch protection"))
+			continue
+		}
+		verified, exceptions, verifyErr := observeBranchProtection(ctx, client, owner, repo, bp.Branch)
+		if verifyErr != nil {
+			if entry != nil {
+				entry.status = "unchecked"
+			}
+			failures = errors.Join(failures, errors.New("could not verify branch protection update"))
+			continue
+		}
+		remaining, _ := branchProtectionDiff(verified, bp)
+		if verified == nil || remaining != "" || exceptions > 0 ||
+			!reflect.DeepEqual(req.Restrictions, pushRestrictions(verified)) {
+			if entry != nil {
+				entry.status = "failed"
+			}
+			failures = errors.Join(failures, errors.New("branch protection differs after update"))
 			continue
 		}
 		if entry != nil {

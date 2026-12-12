@@ -214,10 +214,17 @@ creation, settings, access controls, and managed files, and disarms archival. Re
 the flag to resume reconciliation against the current configuration.
 
 The final report distinguishes matches, unmanaged settings, corrections,
-invitations, failures, unchecked items, and skipped or pending work. A
-correction means GitHub accepted the update; collaborator and team permissions are also
-read again, while other corrections have no separate verification read. The
-collaborator comparison uses effective permissions, which can include grants from
+invitations, failures, unchecked items, and skipped or pending work.
+The controller reads back branch protection, collaborator permissions and
+team grants before reporting a correction.
+For other settings, a correction means GitHub accepted the update.
+
+The controller verifies the general force-push rule. GitHub retains control
+of individual permissions. The report omits those details. If replacement
+could discard an unmanaged control, sync skips that write and reports the
+failure. A successful branch update must also preserve push restrictions.
+
+The collaborator comparison uses effective permissions, which can include grants from
 teams or the organization. Membership is observed from the complete collaborator
 list visible to the governance app; an incomplete list prevents invitations.
 Invitations may still be awaiting acceptance. Observation or correction
