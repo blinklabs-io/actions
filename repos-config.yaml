@@ -1757,7 +1757,7 @@ repositories:
           <<: *go-test-standard-params
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
-  - name: blinklabs-io/cardano-mithril
+  - name: blinklabs-io/cardano-mithril-stm
     <<: *repository-standard
     workflows:
       - *conventional-commits
@@ -1768,6 +1768,8 @@ repositories:
         job_id: go-test
         params:
           <<: *go-test-standard-params
+          # The module path in go.mod still uses the original repository name.
+          nilaway-include-pkgs: "github.com/blinklabs-io/cardano-mithril"
       - <<: *go-library-tag-publish
         permissions: *go-library-release-permissions
   - name: blinklabs-io/merkle-patricia-forestry

@@ -425,11 +425,24 @@ func TestDingoctlGoChecks(t *testing.T) {
 	t.Fatal("dingoctl is missing from repos-config.yaml")
 }
 
+func TestMithrilNilAwayScope(t *testing.T) {
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.Name == "blinklabs-io/cardano-mithril-stm" {
+			wf := findWorkflow(t, repo.Workflows, "go-test.yml")
+			if got := wf.Params["nilaway-include-pkgs"]; got != "github.com/blinklabs-io/cardano-mithril" {
+				t.Fatalf("NilAway should follow the go.mod module path, got %q", got)
+			}
+			return
+		}
+	}
+	t.Fatal("missing cardano-mithril-stm governance entry")
+}
+
 func TestTagOnlyLibraryPublishers(t *testing.T) {
 	libraries := map[string]bool{
-		"blinklabs-io/cardano-mithril": true,
-		"blinklabs-io/cardano-models":  true,
-		"blinklabs-io/go-bip39":        true,
+		"blinklabs-io/cardano-mithril-stm": true,
+		"blinklabs-io/cardano-models":      true,
+		"blinklabs-io/go-bip39":            true,
 	}
 	for _, repo := range loadRealConfig(t).Repositories {
 		if !libraries[repo.Name] {
@@ -805,7 +818,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
 		},
-		"blinklabs-io/cardano-mithril": {
+		"blinklabs-io/cardano-mithril-stm": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-library-release.yml",
