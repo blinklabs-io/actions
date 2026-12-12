@@ -49,6 +49,10 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 					t.Errorf("ci-docker.yml check-dockerfile = %#v (present: %t), want %#v",
 						validation, configured, wantValidation)
 				}
+				with := output.Jobs["orchestrate"].With
+				if script, ok := with["smoke-test-script"].(string); ok && pullRequest.Paths != nil && !slices.Contains(pullRequest.Paths, script) {
+					t.Errorf("Docker CI must run when %s changes", script)
+				}
 				if pullRequest.Paths == nil {
 					return
 				}
@@ -64,6 +68,19 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 
 func TestDockerPilotWorkflowSettings(t *testing.T) {
 	cases := map[string]map[string]any{
+		"blinklabs-io/go-scls": {
+			"smoke-test-script": ".github/scripts/test-image.sh",
+			"scan-image":        nil,
+		},
+		"blinklabs-io/handshake-node": {
+			"smoke-test-script": ".github/scripts/test-image.sh",
+			"scan-image":        true,
+			"build-args":        "VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}\nCOMMIT_HASH=${{ github.sha }}",
+		},
+		"blinklabs-io/handshake-prometheus-exporter": {
+			"smoke-test-script": nil,
+			"scan-image":        nil,
+		},
 		"blinklabs-io/adder": {},
 		"blinklabs-io/bursa": {
 			"architectures":    `["amd64","arm64"]`,

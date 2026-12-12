@@ -34,6 +34,7 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
+const wantDockerCIOptionsSHA = "b528d013a3058993347e80c13af7f7a45e18cab7"
 const wantDockerCISHA = "4ada2c7957ca5e1c73ded876b955000f057b8c57"
 const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
@@ -739,7 +740,16 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-go-module-release.yml",
 		},
+		"blinklabs-io/handshake-node": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+		},
+		"blinklabs-io/handshake-prometheus-exporter": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+		},
 		"blinklabs-io/go-scls": {
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"go-test-cmd-scls.yml":     "reuseable-go-ci.yml",
@@ -930,6 +940,10 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			}
 			if file == "reuseable-ci-docker-multiarch.yml" && repo.Name != "blinklabs-io/bluefin" {
 				revision = wantDockerCISHA
+				switch repo.Name {
+				case "blinklabs-io/go-scls", "blinklabs-io/handshake-node", "blinklabs-io/handshake-prometheus-exporter":
+					revision = wantDockerCIOptionsSHA
+				}
 			}
 			if repo.Name == "blinklabs-io/adder-mobile" && wf.DestinationFile == "publish.yml" {
 				revision = flutterAPKWorkflowSHA
