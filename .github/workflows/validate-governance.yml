@@ -1,6 +1,6 @@
 name: Validate governance
 
-# A required check must report on every PR, including documentation-only changes.
+# Keep the required check visible on every PR, even when Go steps can be skipped.
 on:
   pull_request:
   merge_group:
@@ -20,12 +20,48 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check for documentation-only changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request|push) ;;
+            *) exit 0 ;;
+          esac
+
+          # Compare the whole change. A shallow checkout can lack the base of a
+          # multi-commit push, in which case every check must still run.
+          paths="$RUNNER_TEMP/governance-paths"
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git diff --no-renames --ignore-submodules=none --name-only -z "$BASE_SHA" HEAD -- > "$paths" ||
+             [[ ! -s "$paths" ]]; then
+            echo "No complete, nonempty comparison available. Running full validation."
+            exit 0
+          fi
+
+          # Markdown outside docs/ includes test fixtures. Treat renames as
+          # deletions and additions so moving source into docs/ still runs CI.
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              README.md|docs/*.md) ;;
+              *) exit 0 ;;
+            esac
+          done < "$paths"
+          echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          echo "Only README.md or Markdown under docs/ changed. Skipped Go setup and controller checks." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.docs_only != 'true'
         with:
           go-version-file: go.mod
       - name: Verify module integrity
+        if: steps.changes.outputs.docs_only != 'true'
         run: go mod verify
       - name: Check controller formatting
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           files=$(gofmt -l app)
           if [[ -n "$files" ]]; then
@@ -34,6 +70,8 @@ jobs:
             exit 1
           fi
       - name: Vet the controller
+        if: steps.changes.outputs.docs_only != 'true'
         run: go vet ./app
       - name: Test governance policy, renders and reconciliation
+        if: steps.changes.outputs.docs_only != 'true'
         run: go test -race ./app -count=1
