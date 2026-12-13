@@ -81,17 +81,15 @@ an initial branch push. Charts are packaged before any upload, then pushed
 serially to `oci://ghcr.io/<owner>/<repository>/charts` with the caller's
 `GITHUB_TOKEN`. Chart names and versions come from their metadata; bump the
 chart version when changing a chart. Dependencies must already be vendored.
-The caller must grant `contents: read` and `packages: write` and pin the call
-to a full commit SHA. `helm-version` defaults to `v4.3.1`.
+The caller must grant `contents: read` and `packages: write` and call the shared
+publisher at `@main`. `helm-version` defaults to `v4.3.1`.
 
 Call the Helm charts publisher on every `main` push. It does its
 own Git diff instead of using workflow path filters, whose changed-file list
 is limited. A push without chart changes performs no packaging or registry
 login. It uses no canceling concurrency group: every push must publish its own
 changed charts, including when several pushes arrive close together. Configure
-the caller in `repos-config.yaml` only after this workflow lands on `main`,
-using that merged commit SHA. A feature-branch SHA is not a durable pin after
-a squash merge.
+the caller in `repos-config.yaml` only after this workflow lands on `main`.
 
 To deploy a chart, configure a protected environment in the caller repository
 and invoke the workflow from its default branch. Store the target cluster's
@@ -299,8 +297,8 @@ wrappers to a full lowercase commit SHA of `actions` containing
 Workflows configured directly or through a profile retain their own
 `reusable_workflow` reference and are rendered even when the dispatch ref is
 empty. The Docker fanout profiles use the public `shared-actions` workflow;
-the dispatch ref does not change their source or pin. Every wrapper passes a
-secret, so its reusable workflow reference must use a full commit SHA.
+the dispatch ref does not change their source. The dispatcher receives a
+secret, so review changes to the shared implementation as privileged code.
 
 The wrapper sends a `repository_dispatch` using `ORG_PROJECT_PAT`, which needs
 only Contents read/write on `blinklabs-io/actions`. The central
@@ -365,13 +363,22 @@ to administration, contents, and workflow write permissions plus organization
 Members read access for configured team grants. Pull request
 checks do not run the sync.
 
-The Helm Charts and `repository-standard-pinned` profiles use reviewed,
-immutable workflow revisions from the public `blinklabs-io/shared-actions`
-repository. Update their sources in `repos-config.yaml`; governance generates
-the caller wrappers. Where default-branch rules require pull requests, merge
-downstream caller changes through reviewed pull requests before the
-corresponding configuration change. Include this repository's generated
-Conventional Commits wrapper in the same pull request as its configuration.
+Active callers track `blinklabs-io/shared-actions/.github/workflows/<file>@main`.
+The initial switch, caller inputs, triggers, permissions and secret mappings
+require a governance sync. Implementation-only changes take effect on new runs
+after they merge in `shared-actions`. Treat that branch as a release boundary,
+including for signing and publishing. Preserve existing inputs and do not create
+a tag named `main`. Revert a faulty implementation there to recover new runs.
+
+The workflow repository tests its own Conventional Commits workflow locally.
+Dingo stays paused with its two immutable references. Include this repository's
+generated Conventional Commits caller with changes to its configuration.
+For repositories requiring a PR, land that caller change before syncing.
+
+`.github/workflows/actions.lock` covers action steps defined here. Run
+`gh actions-lock` after changing dependencies and `gh actions-lock --verify`
+before review. Reusable workflow calls are outside that lockfile. Each workflow
+repository maintains its own lock for its action steps.
 
 The Helm publisher rejects changed charts whose versions did not increase and
 skips a retry when published chart contents already match.
@@ -446,7 +453,7 @@ profiles:
     workflows:
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
         triggers:
           pull_request:
             branches: [main]
@@ -517,7 +524,7 @@ repositories:
     workflows:
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
-        reusable_workflow: "blinklabs-io/actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
         triggers:
           pull_request:
             branches: [main]

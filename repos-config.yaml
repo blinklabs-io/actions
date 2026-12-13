@@ -98,7 +98,7 @@ go_ci_workflow: &go-test-standard
   destination_file: go-test.yml
   supersedes: [golangci-lint.yml, nilaway.yml]
   workflow_name: go-test
-  reusable_workflow: &go-test-caller "blinklabs-io/shared-actions/.github/workflows/reuseable-go-ci.yml@7ebd68e55a53f960089bb1f648a023cec8b523bf"
+  reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-ci.yml@main"
   triggers: &go-ci-check-triggers
     pull_request:
     push:
@@ -134,7 +134,7 @@ profiles:
       - &conventional-commits
         destination_file: conventional-commits.yml
         workflow_name: "Conventional Commits"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-conventional-commits.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-conventional-commits.yml@main"
         triggers:
           pull_request:
         permissions:
@@ -145,7 +145,7 @@ profiles:
         workflow_name: "Docker CI"
         permissions:
           contents: read
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
         triggers:
           pull_request:
             branches: [main]
@@ -160,7 +160,7 @@ profiles:
       - &docker-publish
         destination_file: publish.yml
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@main"
         triggers:
           push:
             branches: [main]
@@ -222,7 +222,7 @@ profiles:
       - *docker-publish
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &release-dispatch-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@main"
         triggers:
           workflow_run:
             workflows: [publish]
@@ -249,20 +249,13 @@ profiles:
     workflows:
       - *conventional-commits
 
-  # Protected callers can advance their reviewed revision separately from the standard caller.
-  repository-standard-pinned:
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
   helm-charts-standard:
     <<: *repository-standard
     workflows:
       - *conventional-commits
       - destination_file: publish-helm-charts.yml
         workflow_name: "Publish Helm Charts"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-helm-publish.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        pin_to_latest_change: false
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-helm-publish.yml@main"
         supersedes:
           - publish-adder-helm-chart.yml
           - publish-balius-helm-chart.yml
@@ -329,7 +322,7 @@ profiles:
         needs: [go-test]
         if: github.event_name == 'push' && github.ref_type == 'tag'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &go-library-release-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@main"
         triggers:
           push:
             tags: ['v*.*.*']
@@ -375,7 +368,7 @@ profiles:
           needs: [go-test]
           if: github.event_name == 'push'
           workflow_name: "publish"
-          reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+          reusable_workflow: &publish-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@main"
         pipeline_name: CI
         job_id: publish
         triggers: *dingo-operator-ci-triggers
@@ -417,7 +410,7 @@ profiles:
         needs: [go-test]
         if: startsWith(github.ref, 'refs/tags/')
         workflow_name: publish
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           pull_request:
           push:
@@ -513,7 +506,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           push:
             branches: [main]
@@ -528,7 +521,7 @@ repositories:
           update-go-proxy: "true"
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *release-dispatch-workflow
         triggers:
           workflow_run:
             workflows: [ci]
@@ -582,7 +575,7 @@ repositories:
           description: "A Cardano Submit API mirror service"
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *release-dispatch-workflow
         triggers:
           workflow_run:
             workflows: [ci]
@@ -629,7 +622,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           push:
             branches: [main]
@@ -954,7 +947,7 @@ repositories:
         needs: [go]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           push:
             branches: [main]
@@ -1090,19 +1083,9 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        # Pinned to an immutable commit SHA (not @main): this call hands the
-        # reusable Apple, Google Cloud KMS, and Docker credentials plus
-        # release/package write access, so it must reference a reviewed, frozen
-        # revision. Bump this SHA in a reviewed change when adopting new
-        # desktop-publish behavior.
-        #
-        # IMPORTANT: this repo squash-merges PRs, so a PR-branch commit SHA is
-        # NOT replayed onto main and is unreachable once the branch is deleted.
-        # GitHub Actions cannot resolve a reusable workflow at an unreachable
-        # SHA ("cannot find workflow"), which fails the caller before any job is
-        # created. Always pin to a commit that lands on main (the squash/merge
-        # commit), never to a feature-branch commit.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        # This call supplies signing and registry credentials. Changes on
+        # shared-actions/main therefore need the same scrutiny as a release change.
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@main"
         triggers:
           push:
             branches: [main]
@@ -1150,7 +1133,7 @@ repositories:
           binary-target-matrix: '[{"runner":"macos-15","os":"darwin","arch":"arm64","tray":true},{"runner":"ubuntu-26.04","os":"freebsd","arch":"amd64","tray":false},{"runner":"ubuntu-26.04","os":"freebsd","arch":"arm64","tray":false},{"runner":"ubuntu-26.04","os":"linux","arch":"amd64","tray":true},{"runner":"ubuntu-26.04-arm","os":"linux","arch":"arm64","tray":true},{"runner":"windows-latest","os":"windows","arch":"amd64","tray":true},{"runner":"windows-11-arm","os":"windows","arch":"arm64","tray":true}]'
       - destination_file: test-macos-release.yml
         workflow_name: "test-macos-release"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-test-macos-release.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        reusable_workflow: &test-macos-release-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-test-macos-release.yml@main"
         triggers:
           workflow_dispatch:
         permissions:
@@ -1168,7 +1151,7 @@ repositories:
           config: *adder_macos_config
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@7328ad66dec3a12676f5a9d1948fa74946712613"
+        reusable_workflow: *release-dispatch-workflow
         triggers:
           workflow_run:
             types: [completed]
@@ -1201,7 +1184,7 @@ repositories:
 
       - destination_file: pr.yml
         workflow_name: "PR"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &flutter-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@main"
         permissions:
           contents: read
         triggers:
@@ -1215,7 +1198,7 @@ repositories:
 
       - destination_file: publish.yml
         workflow_name: "Build Flutter APK"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+        reusable_workflow: *flutter-workflow
         permissions:
           contents: read
         triggers:
@@ -1303,7 +1286,7 @@ repositories:
 
       - destination_file: test-macos-release.yml
         workflow_name: "test-macos-release"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-test-macos-release.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        reusable_workflow: *test-macos-release-workflow
         triggers:
           workflow_dispatch:
         permissions:
@@ -1314,7 +1297,7 @@ repositories:
           config: &bursa_wallet_macos '{"artifact_type":"pkg","artifact_basename":"bursa-wallet","build":{"binaries":[{"name":"bursa-wallet","module":"ui","package":"./cmd/bursa-wallet","cgo":true,"tags":["webview"]}],"web":{"directory":"ui/web","dist":"ui/web/dist","embed":"ui/internal/webui/dist","reuse":false,"placeholder":"Pre-build placeholder"}},"metadata":{"application_name":"Bursa","bundle_id":"com.blinklabssoftware.bursa","executable":"bursa-wallet","icon_name":"bursa"},"icon":".github/assets/Bursa.icns"}'
       - destination_file: test-macos-cli-release.yml
         workflow_name: "test-macos-cli-release"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-test-macos-release.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        reusable_workflow: *test-macos-release-workflow
         triggers:
           workflow_dispatch:
         permissions:
@@ -1373,7 +1356,8 @@ repositories:
         <<: *branch_protection_defaults
     workflows:
       # Dingo requires every reusable workflow reference to be immutable.
-      - *conventional-commits
+      - <<: *conventional-commits
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-conventional-commits.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
@@ -1414,7 +1398,7 @@ repositories:
 
       - destination_file: check-versions.yml
         workflow_name: "check-versions"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions.yml@main"
         triggers:
           schedule:
           - cron: 0 0 * * 0
@@ -1491,9 +1475,7 @@ repositories:
           image-name: "blinklabs-io/cardano-up"
 
       - <<: *go-service-publish
-        # This workflow receives tap-write credentials, so pin its reviewed
-        # revision.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        # The shared publisher receives tap-write credentials for formula updates.
         triggers:
           push:
             branches: [main]
@@ -1511,7 +1493,7 @@ repositories:
           homebrew-formula-path: "Formula/cardano-up.rb"
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *release-dispatch-workflow
         triggers:
           workflow_run:
             workflows: [ci]
@@ -1545,7 +1527,7 @@ repositories:
 
       - destination_file: package-validate.yml
         workflow_name: "package-validate"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-package-validate.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-package-validate.yml@main"
         permissions:
           contents: read
         triggers:
@@ -1556,7 +1538,7 @@ repositories:
 
       - destination_file: check-versions.yml
         workflow_name: "check-versions"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions-packages.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions-packages.yml@main"
         triggers:
           schedule:
           - cron: 0 0 * * 0
@@ -1595,7 +1577,7 @@ repositories:
           needs: [go-test]
           if: github.event_name == 'push' && github.ref_type == 'tag'
           workflow_name: "publish"
-          reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+          reusable_workflow: *go-library-release-workflow
           triggers:
             push:
               tags: ['v*.*.*']
@@ -1644,7 +1626,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *go-library-release-workflow
         triggers:
           push:
             branches: [main]
@@ -1683,7 +1665,7 @@ repositories:
 
       - destination_file: govulncheck.yml
         workflow_name: govulncheck
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &govulncheck-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@main"
         # GitHub validates the optional gosec upload before evaluating its
         # condition. The normal govulncheck job only requests contents: read.
         permissions: &govulncheck-permissions
@@ -1768,7 +1750,7 @@ repositories:
         pipeline: ci.yml
         if: github.event_name == 'push' && github.ref_type == 'tag'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-module-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-module-release.yml@main"
         triggers:
           push:
             tags: ['v*.*.*']
@@ -1791,7 +1773,7 @@ repositories:
 
       - destination_file: govulncheck.yml
         workflow_name: "govulncheck"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *govulncheck-workflow
         permissions: *govulncheck-permissions
         triggers:
           schedule:
@@ -1834,7 +1816,7 @@ repositories:
           go-version: "1.26.x"
       - destination_file: release-fanout.yml
         workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *release-dispatch-workflow
         triggers:
           workflow_run:
             workflows: [ci]
@@ -1891,7 +1873,7 @@ repositories:
 
       - destination_file: publish.yml
         workflow_name: publish
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           push:
             tags: ['v*.*.*']
@@ -1997,7 +1979,7 @@ repositories:
         needs: [go-test]
         if: github.event_name == 'push'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: *publish-workflow
         triggers:
           pull_request:
           push:
@@ -2044,7 +2026,7 @@ repositories:
 
       - destination_file: govulncheck.yml
         workflow_name: "govulncheck"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: *govulncheck-workflow
         triggers:
           schedule:
             - cron: '0 0 * * 1'
@@ -2155,9 +2137,9 @@ repositories:
   - name: blinklabs-io/treasury-proposal
     profile: repository-standard
   - name: blinklabs-io/actions
-    profile: repository-standard-pinned
+    profile: repository-standard
   - name: blinklabs-io/docker-template
-    profile: repository-standard-pinned
+    profile: repository-standard
   - name: blinklabs-io/dingo-operator
     profile: go-ci-race-nilaway
     additional_workflows:
