@@ -143,6 +143,8 @@ profiles:
       - &docker-ci
         destination_file: ci-docker.yml
         workflow_name: "Docker CI"
+        permissions:
+          contents: read
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@162af5a88ddc3d3e693556e2574cd8b06859bd74"
         triggers:
           pull_request:
@@ -378,13 +380,10 @@ profiles:
         job_id: publish
         triggers: *dingo-operator-ci-triggers
         permissions: &go-service-publish-permissions
-          actions: write
           attestations: write
-          checks: write
           contents: write
           id-token: write
           packages: write
-          statuses: write
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -424,14 +423,7 @@ profiles:
           push:
             branches: [main]
             tags: ['v*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         params:
           binary-name: "buidlerfest"
           go-version: "1.26.x"
@@ -526,14 +518,7 @@ repositories:
           push:
             branches: [main]
             tags: ['v*.*.*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -649,14 +634,7 @@ repositories:
           push:
             branches: [main]
             tags: ['v*.*.*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -716,8 +694,6 @@ repositories:
               - go.*
               - scripts/**
               - .github/workflows/ci-docker.yml
-        permissions:
-          contents: read
         params:
           <<: *docker-ci-default-params
           image-name: "blinklabs-io/cardano-txpump"
@@ -733,17 +709,7 @@ repositories:
               - Makefile
               - Dockerfile
               - scripts/**
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          # reuseable-publish uploads Trivy SARIF from its manifest job; the
-          # called workflow cannot elevate this caller permission.
-          security-events: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         params:
           binary-name: "cardano-txpump"
           go-version: "1.26.x"
@@ -993,14 +959,7 @@ repositories:
           push:
             branches: [main]
             tags: ['v*.*.*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -1243,6 +1202,8 @@ repositories:
       - destination_file: pr.yml
         workflow_name: "PR"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        permissions:
+          contents: read
         triggers:
           pull_request:
         params:
@@ -1255,6 +1216,8 @@ repositories:
       - destination_file: publish.yml
         workflow_name: "Build Flutter APK"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+        permissions:
+          contents: read
         triggers:
           push:
             branches: [main]
@@ -1316,8 +1279,6 @@ repositories:
               - .github/scripts/**
               - .github/workflows/ci-docker.yml
               - .github/workflows/publish.yml
-        permissions:
-          contents: read
         concurrency:
           group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
           cancel_in_progress: "true"
@@ -1585,6 +1546,8 @@ repositories:
       - destination_file: package-validate.yml
         workflow_name: "package-validate"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-package-validate.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        permissions:
+          contents: read
         triggers:
           push:
             branches: [main]
@@ -1721,6 +1684,11 @@ repositories:
       - destination_file: govulncheck.yml
         workflow_name: govulncheck
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        # GitHub validates the optional gosec upload before evaluating its
+        # condition. The normal govulncheck job only requests contents: read.
+        permissions: &govulncheck-permissions
+          contents: read
+          security-events: write
         triggers:
           schedule:
             - cron: '0 0 * * 1'
@@ -1824,6 +1792,7 @@ repositories:
       - destination_file: govulncheck.yml
         workflow_name: "govulncheck"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        permissions: *govulncheck-permissions
         triggers:
           schedule:
             - cron: '0 0 * * 1'
@@ -1915,8 +1884,6 @@ repositories:
               - go.*
               - Makefile
               - .github/scripts/test-image.sh
-        permissions:
-          contents: read
         params:
           <<: *docker-ci-default-params
           image-name: blinklabs-io/go-scls
@@ -1928,14 +1895,7 @@ repositories:
         triggers:
           push:
             tags: ['v*.*.*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -2043,14 +2003,7 @@ repositories:
           push:
             branches: [main]
             tags: ['v*.*.*']
-        permissions:
-          actions: write
-          attestations: write
-          checks: write
-          contents: write
-          id-token: write
-          packages: write
-          statuses: write
+        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -2096,9 +2049,7 @@ repositories:
           schedule:
             - cron: '0 0 * * 1'
           workflow_dispatch:
-        permissions:
-          contents: read
-          security-events: write
+        permissions: *govulncheck-permissions
         params:
           run-gosec: "true"
   # dns-cli release.yml remains repository-specific because its binary build
@@ -2162,8 +2113,6 @@ repositories:
               - requirements.txt
               - hsd-monitor.py
               - compose.yaml
-        permissions:
-          contents: read
         params:
           <<: *docker-ci-default-params
           image-name: blinklabs-io/handshake-prometheus-exporter
@@ -2195,8 +2144,6 @@ repositories:
               - .github/workflows/publish.yml
               - Makefile
               - .github/scripts/test-image.sh
-        permissions:
-          contents: read
         params:
           <<: *docker-ci-default-params
           image-name: blinklabs-io/handshake-node
@@ -2226,8 +2173,6 @@ repositories:
               - internal/**
               - go.*
               - .github/workflows/ci-docker.yml
-        permissions:
-          contents: read
         params:
           <<: *docker-ci-default-params
           image-name: blinklabs-io/dingo-operator
