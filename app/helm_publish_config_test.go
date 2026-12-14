@@ -113,7 +113,7 @@ publish-wireguard-helm-chart.yml
 				if entry.Path == ".github/workflows/"+publisher.DestinationFile {
 					replacementWritten = true
 					if entry.Content == nil || !strings.Contains(*entry.Content, publisher.ReusableWorkflow) {
-						t.Fatal("replacement workflow is missing its pinned reusable call")
+						t.Fatal("replacement workflow is missing its configured reusable call")
 					}
 				} else {
 					if entry.SHA != nil || entry.Content != nil {

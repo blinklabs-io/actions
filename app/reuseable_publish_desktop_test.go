@@ -119,57 +119,17 @@ func adderPublishWorkflow(t *testing.T) WorkflowConfig {
 	return WorkflowConfig{}
 }
 
-// TestAdderPublishUsesDesktopReusable pins adder's publish.yml to the shared
-// reusable and asserts required params are present.
 func TestAdderPublishUsesDesktopReusable(t *testing.T) {
 	wf := adderPublishWorkflow(t)
-	path, _, _ := strings.Cut(wf.ReusableWorkflow, "@")
-	if !strings.HasSuffix(path, "/reuseable-publish-desktop.yml") {
-		t.Errorf("adder publish.yml reusable_workflow = %q, want the reuseable-publish-desktop.yml reference", wf.ReusableWorkflow)
+	const want = sharedWorkflowPrefix + "reuseable-publish-desktop.yml@" + desktopReleaseSHA
+	if wf.ReusableWorkflow != want {
+		t.Errorf("adder publish.yml reusable_workflow = %q, want %q", wf.ReusableWorkflow, want)
 	}
 	if got := wf.Params["application-name"]; got != "adder" {
 		t.Errorf("adder publish.yml application-name = %q, want \"adder\"", got)
 	}
 	if got := wf.Params["docker-image"]; got != "blinklabs/adder" {
 		t.Errorf("adder publish.yml docker-image = %q, want \"blinklabs/adder\"", got)
-	}
-}
-
-// commitSHARef matches a full 40-hex-character git commit SHA.
-var commitSHARef = regexp.MustCompile(`^[0-9a-f]{40}$`)
-
-// wantDesktopReusableSHA is the reviewed commit adder's publish call must pin
-// to. It is advanced deliberately (in the same commit that bumps the caller)
-// whenever the reusable's release behavior changes, so the pin cannot silently
-// lag behind a security-relevant fix. This SHA also resolves the latest Go
-// patch release instead of accepting an older cached toolchain.
-//
-// It MUST be a commit reachable on main (the squash/merge commit from the PR
-// that introduced this reusable), NOT a feature-branch commit: this repo
-// squash-merges, so a branch commit is unreachable once the branch is deleted
-// and GitHub Actions then fails to resolve the reusable ("cannot find
-// workflow") before any job is created.
-const wantDesktopReusableSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
-
-// TestAdderPublishPinnedToImmutableRef enforces the repository policy that a
-// secret-bearing release call must reference a frozen commit SHA, not a mutable
-// branch/tag ref like @main. This is the caller that receives Apple, Google
-// Cloud, and Docker credentials, so a mutable ref would let an unrelated Actions
-// change alter Adder signing/publishing without an Adder review.
-func TestAdderPublishPinnedToImmutableRef(t *testing.T) {
-	wf := adderPublishWorkflow(t)
-	_, ref, ok := strings.Cut(wf.ReusableWorkflow, "@")
-	if !ok {
-		t.Fatalf("adder publish.yml reusable_workflow %q has no @ref", wf.ReusableWorkflow)
-	}
-	if !commitSHARef.MatchString(ref) {
-		t.Errorf("adder publish.yml must pin the secret-bearing reusable to a 40-char commit SHA, got mutable ref %q", ref)
-	}
-	// Also pin to the specific reviewed commit that carries the current
-	// release behavior (per-arch scan + scan-gated finalize), so the caller
-	// cannot regress to an earlier commit lacking those fixes.
-	if ref != wantDesktopReusableSHA {
-		t.Errorf("adder publish.yml pins reuseable-publish-desktop.yml@%s, want the reviewed SHA %s", ref, wantDesktopReusableSHA)
 	}
 }
 
