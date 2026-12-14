@@ -120,6 +120,29 @@ func TestMerklePatriciaForestryLibraryCI(t *testing.T) {
 	t.Fatal("merkle-patricia-forestry is missing from repos-config.yaml")
 }
 
+func TestGoLibraryReleaseProfileRestrictsPipelineTags(t *testing.T) {
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.Name != "blinklabs-io/gompact" {
+			continue
+		}
+		var members []WorkflowConfig
+		for _, workflow := range repo.Workflows {
+			if workflow.Pipeline == "ci.yml" {
+				members = append(members, workflow)
+			}
+		}
+		push, ok := pipelineTriggers(members)["push"].(map[string]any)
+		if !ok {
+			t.Fatal("gompact CI pipeline is missing its push trigger")
+		}
+		if want := []any{"v*.*.*"}; !reflect.DeepEqual(push["tags"], want) {
+			t.Fatalf("gompact CI pipeline tag triggers = %v, want %v", push["tags"], want)
+		}
+		return
+	}
+	t.Fatal("gompact is missing from repos-config.yaml")
+}
+
 func TestConfiguredDependabotManifestsValidate(t *testing.T) {
 	cfg := loadRealConfig(t)
 	if err := validateDependabotConfigs(cfg.Repositories); err != nil {
@@ -685,6 +708,11 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		flutterAPKWorkflowSHA = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
 	)
 	wantCalls := map[string]map[string]string{
+		"blinklabs-io/gompact": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
+			"publish.yml":              "reuseable-go-library-release.yml",
+		},
 		"blinklabs-io/tx-submit-api": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
