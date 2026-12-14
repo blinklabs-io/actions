@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestGovernanceDocsOnly(t *testing.T) {
+func TestGovernanceValidation(t *testing.T) {
 	data, err := os.ReadFile("../.github/workflows/validate-governance.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -48,10 +48,18 @@ func TestGovernanceDocsOnly(t *testing.T) {
 	if steps[1].Env["BASE_SHA"] != "${{ github.event.pull_request.base.sha || github.event.before }}" {
 		t.Fatal("compare the checked-out result against the PR base or the pre-push commit")
 	}
+	verifiesModules := false
 	for _, step := range steps[2:] {
+		if strings.TrimSpace(step.Run) == "go mod download && go mod verify" {
+			verifiesModules = true
+		}
 		if step.If != "steps.changes.outputs.docs_only != 'true'" {
 			t.Errorf("only confirmed documentation edits may skip %q %q", step.Uses, step.Run)
 		}
+	}
+
+	if !verifiesModules {
+		t.Fatal("governance must download modules before verifying a cold cache")
 	}
 
 	dir := t.TempDir()

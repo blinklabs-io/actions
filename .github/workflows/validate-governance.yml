@@ -57,9 +57,9 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         with:
           go-version-file: go.mod
-      - name: Verify module integrity
+      - name: Download and verify Go modules
         if: steps.changes.outputs.docs_only != 'true'
-        run: go mod verify
+        run: go mod download && go mod verify
       - name: Check controller formatting
         if: steps.changes.outputs.docs_only != 'true'
         run: |
