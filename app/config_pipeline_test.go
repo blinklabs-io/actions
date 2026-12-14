@@ -685,6 +685,11 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		flutterAPKWorkflowSHA = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
 	)
 	wantCalls := map[string]map[string]string{
+		"blinklabs-io/gompact": {
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"go-test.yml":              "reuseable-go-ci.yml",
+			"publish.yml":              "reuseable-go-library-release.yml",
+		},
 		"blinklabs-io/tx-submit-api": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
