@@ -382,12 +382,6 @@ Dingo stays paused with its two immutable references. Include this repository's
 generated Conventional Commits caller with changes to its configuration.
 For repositories requiring a PR, land that caller change before syncing.
 
-`.github/workflows/actions.lock` covers action steps defined here. Run
-`gh actions-lock` after changing dependencies and `gh actions-lock --verify`
-before review. Reusable workflow calls are outside that lockfile. Each workflow
-repository maintains its own lock for its action steps. A caller pinned to an
-earlier commit uses the files at that revision.
-
 The Helm publisher rejects changed charts whose versions did not increase and
 skips a retry when published chart contents already match.
 
