@@ -149,7 +149,7 @@ var commitSHARef = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // squash-merges, so a branch commit is unreachable once the branch is deleted
 // and GitHub Actions then fails to resolve the reusable ("cannot find
 // workflow") before any job is created.
-const wantDesktopReusableSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
+const wantDesktopReusableSHA = "122d8fe8f79076a3d81bdb0b72f68d8f07c99fc3"
 
 // TestAdderPublishPinnedToImmutableRef enforces the repository policy that a
 // secret-bearing release call must reference a frozen commit SHA, not a mutable
