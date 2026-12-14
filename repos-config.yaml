@@ -1646,6 +1646,8 @@ repositories:
           id-token: write
           attestations: write
   # Benchmarks, fuzzing and cardano-node integration use repository-specific workflows.
+  - name: blinklabs-io/gompact
+    profile: go-library-release
   - name: blinklabs-io/gouroboros
     profile: go-library-release
     overrides:
