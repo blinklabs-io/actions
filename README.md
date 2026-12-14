@@ -456,6 +456,8 @@ profiles:
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
+        permissions:
+          contents: read
         triggers:
           pull_request:
             branches: [main]
@@ -527,6 +529,8 @@ repositories:
       - destination_file: ci-docker.yml
         workflow_name: "Docker CI"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-ci-docker-multiarch.yml@main"
+        permissions:
+          contents: read
         triggers:
           pull_request:
             branches: [main]
