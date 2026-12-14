@@ -82,7 +82,7 @@ serially to `oci://ghcr.io/<owner>/<repository>/charts` with the caller's
 `GITHUB_TOKEN`. Chart names and versions come from their metadata; bump the
 chart version when changing a chart. Dependencies must already be vendored.
 The caller must grant `contents: read` and `packages: write` and call the shared
-publisher at `@main`. `helm-version` defaults to `v4.3.1`.
+publisher at a reviewed commit SHA. `helm-version` defaults to `v4.3.1`.
 
 Call the Helm charts publisher on every `main` push. It does its
 own Git diff instead of using workflow path filters, whose changed-file list
@@ -363,12 +363,19 @@ to administration, contents, and workflow write permissions plus organization
 Members read access for configured team grants. Pull request
 checks do not run the sync.
 
-Active callers track `blinklabs-io/shared-actions/.github/workflows/<file>@main`.
-The initial switch, caller inputs, triggers, permissions and secret mappings
-require a governance sync. Implementation-only changes take effect on new runs
-after they merge in `shared-actions`. Treat that branch as a release boundary,
-including for signing and publishing. Preserve existing inputs and do not create
-a tag named `main`. Revert a faulty implementation there to recover new runs.
+Managed calls to `blinklabs-io/shared-actions` use `@main` only with explicit
+read-only permissions and no mapped secrets. New runs pick up changes to those
+workflows without a governance sync. Keep `main` compatible with existing callers
+and do not create a tag named `main`.
+
+A job that maps any secret or requests write access needs a reviewed full
+commit SHA. This includes `id-token: write` and `security-events: write`.
+The renderer checks each job separately, including jobs within a pipeline.
+For example, the Flutter PR check follows `main` while the APK build uses a
+reviewed commit because it receives a secret. Update the relevant reference in
+`repos-config.yaml` and its expected revision in the tests to adopt a new
+privileged workflow. Changes to caller inputs, triggers, permissions, secret
+mappings and pins require a governance sync.
 
 The workflow repository tests its own Conventional Commits workflow locally.
 Dingo stays paused with its two immutable references. Include this repository's
@@ -378,7 +385,8 @@ For repositories requiring a PR, land that caller change before syncing.
 `.github/workflows/actions.lock` covers action steps defined here. Run
 `gh actions-lock` after changing dependencies and `gh actions-lock --verify`
 before review. Reusable workflow calls are outside that lockfile. Each workflow
-repository maintains its own lock for its action steps.
+repository maintains its own lock for its action steps. A caller pinned to an
+earlier commit uses the files at that revision.
 
 The Helm publisher rejects changed charts whose versions did not increase and
 skips a retry when published chart contents already match.

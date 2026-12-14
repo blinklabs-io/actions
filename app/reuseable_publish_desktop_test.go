@@ -121,7 +121,7 @@ func adderPublishWorkflow(t *testing.T) WorkflowConfig {
 
 func TestAdderPublishUsesDesktopReusable(t *testing.T) {
 	wf := adderPublishWorkflow(t)
-	const want = sharedWorkflowPrefix + "reuseable-publish-desktop.yml@main"
+	const want = sharedWorkflowPrefix + "reuseable-publish-desktop.yml@" + desktopReleaseSHA
 	if wf.ReusableWorkflow != want {
 		t.Errorf("adder publish.yml reusable_workflow = %q, want %q", wf.ReusableWorkflow, want)
 	}

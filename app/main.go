@@ -1916,13 +1916,34 @@ func renderWorkflow(tmpl *template.Template, wf WorkflowConfig) ([]byte, error) 
 	return buf.Bytes(), nil
 }
 
+const sharedWorkflowPrefix = "blinklabs-io/shared-actions/.github/workflows/"
+
 var commitSHAPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 func (wf WorkflowConfig) renderedReusableWorkflow() (string, error) {
 	if wf.PinToLatestChange {
 		return "", errors.New("pin_to_latest_change must resolve before rendering")
 	}
+	if strings.HasPrefix(strings.ToLower(wf.ReusableWorkflow), sharedWorkflowPrefix) {
+		_, ref, _ := strings.Cut(wf.ReusableWorkflow, "@")
+		if !commitSHAPattern.MatchString(ref) && (ref != "main" || !wf.readOnlyWithoutSecrets()) {
+			return "", errors.New("shared workflow requires a full commit SHA unless it uses @main with explicit read-only permissions and no secrets")
+		}
+	}
 	return wf.ReusableWorkflow, nil
+}
+
+func (wf WorkflowConfig) readOnlyWithoutSecrets() bool {
+	// Omitted permissions inherit repository defaults, which can grant writes.
+	if len(wf.Secrets) != 0 || len(wf.Permissions) == 0 {
+		return false
+	}
+	for _, access := range wf.Permissions {
+		if access != "read" && access != "none" {
+			return false
+		}
+	}
+	return true
 }
 
 func latestWorkflowChange(path string) (string, []byte, error) {

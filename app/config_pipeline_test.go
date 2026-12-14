@@ -34,16 +34,41 @@ func loadRealConfig(t *testing.T) Config {
 
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 
-const sharedWorkflowPrefix = "blinklabs-io/shared-actions/.github/workflows/"
+const (
+	standardReleaseSHA = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+	desktopReleaseSHA  = "a80f7002ed898be8536905f5a59002fce59890c4"
+	imageReleaseSHA    = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+)
 
-func wantSharedWorkflow(repo, file string) string {
-	if repo == "blinklabs-io/dingo" {
-		return sharedWorkflowPrefix + file + "@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+func wantSharedWorkflow(repo, file, destination string) string {
+	ref := "main"
+	switch file {
+	case "reuseable-conventional-commits.yml":
+		switch repo {
+		case "blinklabs-io/dingo":
+			ref = standardReleaseSHA
+		case "blinklabs-io/shared-actions":
+			return "./.github/workflows/" + file
+		}
+	case "reuseable-release-dispatch.yml":
+		ref = standardReleaseSHA
+		if repo == "blinklabs-io/adder" {
+			ref = "7328ad66dec3a12676f5a9d1948fa74946712613"
+		}
+	case "reuseable-flutter.yml":
+		if destination == "publish.yml" {
+			ref = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+		}
+	case "reuseable-publish-desktop.yml", "reuseable-test-macos-release.yml":
+		ref = desktopReleaseSHA
+	case "reuseable-publish.yml", "reuseable-publish-docker-multiarch.yml":
+		ref = imageReleaseSHA
+	case "reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
+		"reuseable-go-library-release.yml", "reuseable-go-module-release.yml",
+		"reuseable-govulncheck.yml", "reuseable-helm-publish.yml":
+		ref = standardReleaseSHA
 	}
-	if repo == "blinklabs-io/shared-actions" && file == "reuseable-conventional-commits.yml" {
-		return "./.github/workflows/" + file
-	}
-	return sharedWorkflowPrefix + file + "@main"
+	return sharedWorkflowPrefix + file + "@" + ref
 }
 
 func wantGoCIParams(extra map[string]string) map[string]string {
@@ -602,7 +627,7 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 					}
 				}
 				file, expected := dockerCalls[wf.DestinationFile]
-				want := wantSharedWorkflow(repo.Name, file)
+				want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 				if !expected || wf.ReusableWorkflow != want {
 					t.Errorf("%s %s must use the shared Docker workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 				}
@@ -610,7 +635,7 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			}
 			if repo.Name == "blinklabs-io/adder" {
 				file, expected := adderCalls[wf.DestinationFile]
-				want := wantSharedWorkflow(repo.Name, file)
+				want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 				if !expected || wf.ReusableWorkflow != want {
 					t.Errorf("Adder %s must use the shared workflow %q, got %q", wf.DestinationFile, want, wf.ReusableWorkflow)
 				}
@@ -621,7 +646,7 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			if repo.Name == "blinklabs-io/shared-actions" && wf.DestinationFile == "conventional-commits.yml" {
 				file = "reuseable-conventional-commits.yml"
 			}
-			if !sharedFile.MatchString(file) || wf.ReusableWorkflow != wantSharedWorkflow(repo.Name, file) || wf.PinToLatestChange {
+			if !sharedFile.MatchString(file) || wf.ReusableWorkflow != wantSharedWorkflow(repo.Name, file, wf.DestinationFile) || wf.PinToLatestChange {
 				t.Errorf("%s %s has unexpected workflow reference %q", repo.Name, wf.DestinationFile, wf.ReusableWorkflow)
 			}
 			found++
@@ -864,7 +889,7 @@ func TestMigratedWorkflowsUseSharedEntryPoints(t *testing.T) {
 	for name, calls := range profileCalls {
 		for _, wf := range cfg.Profiles[name].Workflows {
 			file, expected := calls[wf.DestinationFile]
-			want := sharedWorkflowPrefix + file + "@main"
+			want := wantSharedWorkflow("", file, wf.DestinationFile)
 			if !expected || wf.ReusableWorkflow != want || wf.PinToLatestChange {
 				t.Errorf("%s %s must use the shared workflow %q, got %q", name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
@@ -908,7 +933,7 @@ func TestMigratedWorkflowsUseSharedEntryPoints(t *testing.T) {
 					t.Errorf("Adder Mobile APK must select Java 17 as a string and retain its Flutter SDK and APK build: %v", inputs)
 				}
 			}
-			want := wantSharedWorkflow(repo.Name, file)
+			want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 			if !expected || wf.ReusableWorkflow != want || wf.PinToLatestChange {
 				t.Errorf("%s %s must use the shared workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
@@ -1022,7 +1047,7 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 				continue
 			}
 			found = true
-			want := wantSharedWorkflow(repo.Name, "reuseable-release-dispatch.yml")
+			want := wantSharedWorkflow(repo.Name, "reuseable-release-dispatch.yml", wf.DestinationFile)
 			if wf.ReusableWorkflow != want || wf.PinToLatestChange {
 				t.Errorf("%s %s must use the shared dispatcher %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}

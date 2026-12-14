@@ -8,7 +8,7 @@ import (
 
 func TestConventionalCommitsUseSharedStandard(t *testing.T) {
 	for _, repo := range loadRealConfig(t).Repositories {
-		want := wantSharedWorkflow(repo.Name, "reuseable-conventional-commits.yml")
+		want := wantSharedWorkflow(repo.Name, "reuseable-conventional-commits.yml", "conventional-commits.yml")
 		count := 0
 		for _, wf := range repo.Workflows {
 			if wf.DestinationFile == "conventional-commits.yml" {
