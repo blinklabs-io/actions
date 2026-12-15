@@ -1,10 +1,10 @@
 package main
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -32,13 +32,44 @@ func loadRealConfig(t *testing.T) Config {
 	return cfg
 }
 
-const wantCommonGoCISHA = "7ebd68e55a53f960089bb1f648a023cec8b523bf"
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
-const wantDockerCISHA = "162af5a88ddc3d3e693556e2574cd8b06859bd74"
-const wantDockerPublisherSHA = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
-const wantAdderSharedReusableSHA = "7328ad66dec3a12676f5a9d1948fa74946712613"
-const wantMacOSPilotSHA = "a80f7002ed898be8536905f5a59002fce59890c4"
+const (
+	standardReleaseSHA = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+	desktopReleaseSHA  = "a80f7002ed898be8536905f5a59002fce59890c4"
+	imageReleaseSHA    = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+)
+
+func wantSharedWorkflow(repo, file, destination string) string {
+	ref := "main"
+	switch file {
+	case "reuseable-conventional-commits.yml":
+		switch repo {
+		case "blinklabs-io/dingo":
+			ref = standardReleaseSHA
+		case "blinklabs-io/shared-actions":
+			return "./.github/workflows/" + file
+		}
+	case "reuseable-release-dispatch.yml":
+		ref = standardReleaseSHA
+		if repo == "blinklabs-io/adder" {
+			ref = "7328ad66dec3a12676f5a9d1948fa74946712613"
+		}
+	case "reuseable-flutter.yml":
+		if destination == "publish.yml" {
+			ref = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+		}
+	case "reuseable-publish-desktop.yml", "reuseable-test-macos-release.yml":
+		ref = desktopReleaseSHA
+	case "reuseable-publish.yml", "reuseable-publish-docker-multiarch.yml":
+		ref = imageReleaseSHA
+	case "reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
+		"reuseable-go-library-release.yml", "reuseable-go-module-release.yml",
+		"reuseable-govulncheck.yml", "reuseable-helm-publish.yml":
+		ref = standardReleaseSHA
+	}
+	return sharedWorkflowPrefix + file + "@" + ref
+}
 
 func wantGoCIParams(extra map[string]string) map[string]string {
 	result := map[string]string{
@@ -534,12 +565,8 @@ func TestConfiguredPipelinePathFiltersMatch(t *testing.T) {
 	}
 }
 
-func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
-	const (
-		actionsPrefix = "blinklabs-io/actions/.github/workflows/"
-		sharedPrefix  = "blinklabs-io/shared-actions/.github/workflows/"
-		dockerSHA     = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-	)
+func TestConfiguredSharedWorkflowRefs(t *testing.T) {
+	sharedFile := regexp.MustCompile(`^reuseable-[a-z0-9-]+\.yml$`)
 	adderCalls := map[string]string{
 		"conventional-commits.yml": "reuseable-conventional-commits.yml",
 		"go-test.yml":              "reuseable-go-ci.yml",
@@ -598,6 +625,9 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 	}
 	found := 0
 	for _, repo := range cfg.Repositories {
+		if repo.Name == "blinklabs-io/dingo" && !repo.SyncPaused {
+			t.Error("Dingo must remain paused until its callers can migrate")
+		}
 		var dockerCalls map[string]string
 		if dockerRepos[repo.Name] {
 			dockerCalls = map[string]string{
@@ -620,74 +650,29 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 					}
 				}
 				file, expected := dockerCalls[wf.DestinationFile]
-				sha := dockerSHA
-				if file == "reuseable-publish-docker-multiarch.yml" {
-					sha = wantDockerPublisherSHA
-				}
-				if wf.DestinationFile == "ci-docker.yml" {
-					sha = wantDockerCISHA
-				}
-				want := sharedPrefix + file + "@" + sha
+				want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 				if !expected || wf.ReusableWorkflow != want {
-					t.Errorf("%s %s must use the reviewed public Docker workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
+					t.Errorf("%s %s must use the shared Docker workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 				}
 				delete(dockerCalls, wf.DestinationFile)
 			}
 			if repo.Name == "blinklabs-io/adder" {
 				file, expected := adderCalls[wf.DestinationFile]
-				sha := wantAdderSharedReusableSHA
-				if file == "reuseable-go-ci.yml" {
-					sha = wantCommonGoCISHA
-				}
-				if file == "reuseable-ci-docker-multiarch.yml" {
-					sha = wantDockerCISHA
-				}
-				if file == "reuseable-conventional-commits.yml" {
-					sha = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-				}
-				if file == "reuseable-publish-desktop.yml" {
-					sha = wantDesktopReusableSHA
-				}
-				if file == "reuseable-test-macos-release.yml" {
-					sha = wantMacOSPilotSHA
-				}
-				want := sharedPrefix + file + "@" + sha
+				want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 				if !expected || wf.ReusableWorkflow != want {
-					t.Errorf("Adder %s must use the reviewed public workflow %q, got %q", wf.DestinationFile, want, wf.ReusableWorkflow)
+					t.Errorf("Adder %s must use the shared workflow %q, got %q", wf.DestinationFile, want, wf.ReusableWorkflow)
 				}
 				delete(adderCalls, wf.DestinationFile)
 			}
-			if !strings.HasPrefix(wf.ReusableWorkflow, actionsPrefix) && !strings.HasPrefix(wf.ReusableWorkflow, sharedPrefix) {
-				continue
+			// Only the workflow repository tests its local pull request revision.
+			file, _, _ := strings.Cut(strings.TrimPrefix(wf.ReusableWorkflow, sharedWorkflowPrefix), "@")
+			if repo.Name == "blinklabs-io/shared-actions" && wf.DestinationFile == "conventional-commits.yml" {
+				file = "reuseable-conventional-commits.yml"
+			}
+			if !sharedFile.MatchString(file) || wf.ReusableWorkflow != wantSharedWorkflow(repo.Name, file, wf.DestinationFile) || wf.PinToLatestChange {
+				t.Errorf("%s %s has unexpected workflow reference %q", repo.Name, wf.DestinationFile, wf.ReusableWorkflow)
 			}
 			found++
-			_, ref, ok := strings.Cut(wf.ReusableWorkflow, "@")
-			if !ok {
-				t.Errorf(
-					"%s %s has no ref in %q",
-					repo.Name,
-					wf.DestinationFile,
-					wf.ReusableWorkflow,
-				)
-				continue
-			}
-			_, shaErr := hex.DecodeString(ref)
-			fullSHA := len(ref) == 40 && shaErr == nil && strings.ToLower(ref) == ref
-			mustPin := len(wf.Secrets) > 0
-			for _, permission := range wf.Permissions {
-				if permission == "write" {
-					mustPin = true
-					break
-				}
-			}
-			if (mustPin && !fullSHA) || (!mustPin && ref != "main" && !fullSHA) {
-				t.Errorf(
-					"%s %s uses reusable workflow ref %q; credentials or write permissions require a full commit SHA, otherwise use main or a full commit SHA",
-					repo.Name,
-					wf.DestinationFile,
-					wf.ReusableWorkflow,
-				)
-			}
 		}
 		if len(dockerCalls) != 0 {
 			t.Errorf("%s is missing expected public Docker workflow calls: %v", repo.Name, dockerCalls)
@@ -701,12 +686,7 @@ func TestConfiguredPrivilegedWorkflowsUseSafeRefs(t *testing.T) {
 	}
 }
 
-func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
-	const (
-		workflowPrefix        = "blinklabs-io/shared-actions/.github/workflows/"
-		workflowSHA           = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-		flutterAPKWorkflowSHA = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
-	)
+func TestMigratedWorkflowsUseSharedEntryPoints(t *testing.T) {
 	wantCalls := map[string]map[string]string{
 		"blinklabs-io/gompact": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
@@ -928,9 +908,6 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 			"go-test.yml":              "reuseable-go-ci.yml",
 			"publish.yml":              "reuseable-publish.yml",
 		},
-		"repository-standard-pinned": {
-			"conventional-commits.yml": "reuseable-conventional-commits.yml",
-		},
 		"go-ci-race-nilaway": {
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
 			"go-test.yml":              "reuseable-go-ci.yml",
@@ -940,16 +917,9 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 	for name, calls := range profileCalls {
 		for _, wf := range cfg.Profiles[name].Workflows {
 			file, expected := calls[wf.DestinationFile]
-			revision := workflowSHA
-			if file == "reuseable-publish.yml" {
-				revision = wantDockerPublisherSHA
-			}
-			if file == "reuseable-go-ci.yml" {
-				revision = wantCommonGoCISHA
-			}
-			want := workflowPrefix + file + "@" + revision
+			want := wantSharedWorkflow("", file, wf.DestinationFile)
 			if !expected || wf.ReusableWorkflow != want || wf.PinToLatestChange {
-				t.Errorf("%s %s must use the reviewed public workflow %q, got %q", name, wf.DestinationFile, want, wf.ReusableWorkflow)
+				t.Errorf("%s %s must use the shared workflow %q, got %q", name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
 			delete(calls, wf.DestinationFile)
 		}
@@ -968,21 +938,7 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 		delete(wantCalls, repo.Name)
 		for _, wf := range repo.Workflows {
 			file, expected := calls[wf.DestinationFile]
-			revision := workflowSHA
-			if file == "reuseable-publish.yml" {
-				revision = wantDockerPublisherSHA
-			}
-			if file == "reuseable-go-ci.yml" {
-				revision = wantCommonGoCISHA
-			}
-			if file == "reuseable-test-macos-release.yml" {
-				revision = wantMacOSPilotSHA
-			}
-			if file == "reuseable-ci-docker-multiarch.yml" {
-				revision = wantDockerCISHA
-			}
 			if repo.Name == "blinklabs-io/adder-mobile" && wf.DestinationFile == "publish.yml" {
-				revision = flutterAPKWorkflowSHA
 				tmpl, err := newWorkflowTemplate(t)
 				if err != nil {
 					t.Fatal(err)
@@ -1005,9 +961,9 @@ func TestMigratedWorkflowsUseReviewedPublicRevision(t *testing.T) {
 					t.Errorf("Adder Mobile APK must select Java 17 as a string and retain its Flutter SDK and APK build: %v", inputs)
 				}
 			}
-			want := workflowPrefix + file + "@" + revision
+			want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 			if !expected || wf.ReusableWorkflow != want || wf.PinToLatestChange {
-				t.Errorf("%s %s must use the reviewed public workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
+				t.Errorf("%s %s must use the shared workflow %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
 			delete(calls, wf.DestinationFile)
 		}
@@ -1119,13 +1075,9 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 				continue
 			}
 			found = true
-			sha := "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-			if repo.Name == "blinklabs-io/adder" {
-				sha = wantAdderSharedReusableSHA
-			}
-			want := "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@" + sha
+			want := wantSharedWorkflow(repo.Name, "reuseable-release-dispatch.yml", wf.DestinationFile)
 			if wf.ReusableWorkflow != want || wf.PinToLatestChange {
-				t.Errorf("%s %s must use the reviewed public dispatcher %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
+				t.Errorf("%s %s must use the shared dispatcher %q, got %q", repo.Name, wf.DestinationFile, want, wf.ReusableWorkflow)
 			}
 			if !reflect.DeepEqual(wf.Secrets, map[string]string{"token": "ORG_PROJECT_PAT"}) {
 				t.Errorf("%s %s must map only token to ORG_PROJECT_PAT", repo.Name, wf.DestinationFile)
@@ -1194,7 +1146,7 @@ func TestConfiguredPipelinesSupersedeTheirWrappers(t *testing.T) {
 }
 
 func TestStandardProfileConventionalCommitsRevision(t *testing.T) {
-	const want = "blinklabs-io/shared-actions/.github/workflows/reuseable-conventional-commits.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+	const want = sharedWorkflowPrefix + "reuseable-conventional-commits.yml@main"
 	data, err := os.ReadFile("../repos-config.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -1221,7 +1173,7 @@ func TestStandardProfileConventionalCommitsRevision(t *testing.T) {
 				continue
 			}
 			if workflow.ReusableWorkflow != want || workflow.PinToLatestChange {
-				t.Errorf("%s must use the reviewed standard profile workflow %q without dynamic pinning, got %q (pin_to_latest_change: %t)", repo.Name, want, workflow.ReusableWorkflow, workflow.PinToLatestChange)
+				t.Errorf("%s must use the standard profile workflow %q without dynamic pinning, got %q (pin_to_latest_change: %t)", repo.Name, want, workflow.ReusableWorkflow, workflow.PinToLatestChange)
 			}
 			delete(pending, repo.Name)
 		}

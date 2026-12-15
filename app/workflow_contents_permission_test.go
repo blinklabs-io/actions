@@ -1,20 +1,47 @@
 package main
 
-import "testing"
+import (
+	"maps"
+	"strings"
+	"testing"
+)
 
-// A caller's permissions block caps every job in the reusable workflow it
-// calls, and any scope it omits becomes none. Every reusable workflow checks
-// out the repository, so a block without contents makes GitHub reject the run
-// at startup with no job and no log.
+// With no explicit permissions a caller inherits the repository default.
+// With a partial block, missing scopes become none even for nested checkouts.
 func TestConfiguredPermissionsGrantContents(t *testing.T) {
 	cfg := loadRealConfig(t)
 	for _, repo := range cfg.Repositories {
 		for _, wf := range repo.Workflows {
-			if len(wf.Permissions) == 0 {
+			if repo.SyncPaused && len(wf.Permissions) == 0 {
 				continue
 			}
 			if got := wf.Permissions["contents"]; got != "read" && got != "write" {
 				t.Errorf("%s %s: permissions %v omit contents", repo.Name, wf.DestinationFile, wf.Permissions)
+			}
+		}
+	}
+}
+
+func TestManagedWorkflowPermissionBoundaries(t *testing.T) {
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.SyncPaused {
+			continue
+		}
+		for _, wf := range repo.Workflows {
+			path, _, _ := strings.Cut(wf.ReusableWorkflow, "@")
+			want := map[string]string{"contents": "read"}
+			switch {
+			case strings.HasSuffix(path, "/reuseable-package-validate.yml"), strings.HasSuffix(path, "/reuseable-flutter.yml"):
+			case strings.HasSuffix(path, "/reuseable-govulncheck.yml"):
+				// The optional gosec job declares this scope even when skipped.
+				want["security-events"] = "write"
+			case strings.HasSuffix(path, "/reuseable-publish.yml"):
+				want = map[string]string{"contents": "write", "attestations": "write", "packages": "write", "id-token": "write"}
+			default:
+				continue
+			}
+			if !maps.Equal(wf.Permissions, want) {
+				t.Errorf("%s %s permissions %v, want %v", repo.Name, wf.DestinationFile, wf.Permissions, want)
 			}
 		}
 	}

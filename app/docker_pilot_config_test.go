@@ -49,7 +49,8 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 					t.Fatal(err)
 				}
 				var output struct {
-					Triggers map[string]struct {
+					Permissions map[string]string `yaml:"permissions"`
+					Triggers    map[string]struct {
 						Paths []string `yaml:"paths"`
 					} `yaml:"on"`
 					Jobs map[string]struct {
@@ -58,6 +59,9 @@ func TestDockerCIWorkflowDefaults(t *testing.T) {
 				}
 				if err := yaml.Unmarshal(rendered, &output); err != nil {
 					t.Fatal(err)
+				}
+				if !maps.Equal(output.Permissions, map[string]string{"contents": "read"}) {
+					t.Errorf("Docker CI permissions = %v, want contents: read only", output.Permissions)
 				}
 				pullRequest, present := output.Triggers["pull_request"]
 				if !present {
