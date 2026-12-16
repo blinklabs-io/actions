@@ -1,0 +1,34 @@
+name: Reusable Repository Check
+
+# Runs a repository's own check command, for checks that are specific to one
+# repository and have no shared workflow.
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: Shell command run from the repository root; a non-zero exit fails the check.
+        required: true
+        type: string
+      timeout-minutes:
+        description: Job backstop against a wedged runner.
+        required: false
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Repository check
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 https://github.com/actions/checkout/releases/tag/v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run check
+        env:
+          CHECK_COMMAND: ${{ inputs.command }}
+        run: bash -euo pipefail -c "$CHECK_COMMAND"

@@ -77,6 +77,7 @@ downstream repositories via `workflow_call`. The current set:
 - `reuseable-nilaway.yml` — NilAway static analysis.
 - `reuseable-govulncheck.yml` — govulncheck, with an optional gosec SARIF upload; `govulncheck-command` substitutes a repository's own scan (for example a Makefile target) for the default `go run` invocation.
 - `reuseable-conventional-commits.yml` — conventional-commit message check for all pull request commits.
+- `reuseable-repo-check.yml` — runs one repository-specific check command on a pull request, for checks that have no shared workflow.
 - `reuseable-check-versions.yml` — check upstream image versions against a docker-compose file and open update PRs.
 - `reuseable-check-versions-packages.yml` — check upstream release/image versions against `packages/<pkg>/<pkg>-*.yaml` version files, validate with the cardano-up CLI, and open update PRs (for cardano-up package repositories).
 - `reuseable-release-dispatch.yml` — announce a published release to the central `release-fanout.yml` workflow (used by the generated `release-fanout.yml` wrapper).
