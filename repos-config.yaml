@@ -63,6 +63,10 @@ external_release_fanout:
 #   topic: blinklabs-managed          # optional: only repos with this topic
 #   marker_path: .blinklabs/profile.yml  # optional (this is the default)
 
+# A combined pipeline takes the union of test and publish triggers.
+# Use the same glob for both so shorter tags cannot reach the publisher.
+release_tag: &release-tag 'v*.*.*'
+
 # Organization Go policy is passed explicitly to the public reusable workflow.
 # Binary builds are enabled by explicit targets/flags; ordinary tests compile their own code.
 go_ci_defaults: &go-test-standard-params
@@ -101,7 +105,7 @@ go_ci_workflow: &go-test-standard
     pull_request:
     push:
       branches: [main]
-      tags: ['v*']
+      tags: [*release-tag]
   permissions:
     contents: read
   params: *go-test-standard-params
@@ -162,7 +166,7 @@ profiles:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions:
           contents: write
           packages: write
@@ -292,7 +296,7 @@ profiles:
         triggers:
           pull_request:
           push:
-            tags: ['v*.*.*']
+            tags: [*release-tag]
 
       - &go-library-release-publish
         destination_file: publish.yml
@@ -303,7 +307,7 @@ profiles:
         reusable_workflow: &go-library-release-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         triggers:
           push:
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         # GitHub checks publish-examples permissions at load time, even when
         # a library such as Plutigo leaves build-examples disabled.
         permissions:
@@ -332,7 +336,7 @@ profiles:
           pull_request:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         params:
           <<: *go-test-standard-params
           golangci-extra-args: "--build-tags e2e --tests ./test/e2e/..."
@@ -385,7 +389,7 @@ profiles:
           pull_request:
           push:
             branches: [main]
-            tags: ['v*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         params:
           binary-name: "buidlerfest"
@@ -430,7 +434,7 @@ profiles:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
@@ -562,7 +566,7 @@ repositories:
               - scripts/**
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
             paths:
               - '**/*.go'
               - go.*
@@ -589,7 +593,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
             paths:
               - '**/*.go'
               - go.*
@@ -627,7 +631,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         params:
           binary-name: "shai"
@@ -654,8 +658,9 @@ repositories:
           push:
             branches:
             - main
+            # Configuration releases also use a date and a numeric revision.
             tags:
-            - v*.*.*
+            - *release-tag
             - v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]
             - v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9]
             - v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9]
@@ -687,8 +692,7 @@ repositories:
           push:
             branches:
             - main
-            tags:
-            - v*.*.*
+            tags: [*release-tag]
           schedule:
           - cron: 0 0 * * 1
         permissions:
@@ -790,8 +794,8 @@ repositories:
           push:
             branches:
             - main
-            tags:
-            - v*.*.*.*
+            # DB Sync requires a fourth version component.
+            tags: ['v*.*.*.*']
         params:
           prerelease-pattern: -pre-
     release_fanout:
@@ -845,7 +849,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
@@ -982,7 +986,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         # Union of the capabilities the reusable's jobs actually need:
         # attestations + id-token (build provenance), contents (release
         # create/undraft and asset uploads), packages (image push), and
@@ -1390,7 +1394,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*']
+            tags: [*release-tag]
           pull_request:
 
       - destination_file: check-versions.yml
@@ -1461,7 +1465,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         # reuseable-go-library-release's publish-examples job statically
         # declares id-token/attestations write. GitHub validates a called
         # workflow's permission requirements at load time regardless of the
@@ -1561,7 +1565,7 @@ repositories:
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-module-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
         triggers:
           push:
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions:
           contents: write
         params:
@@ -1652,7 +1656,7 @@ repositories:
         reusable_workflow: *publish-workflow
         triggers:
           push:
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
@@ -1713,7 +1717,7 @@ repositories:
         triggers:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
@@ -1746,7 +1750,7 @@ repositories:
           pull_request:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
 
       - destination_file: publish.yml
         pipeline: ci.yml
@@ -1760,7 +1764,7 @@ repositories:
           pull_request:
           push:
             branches: [main]
-            tags: ['v*.*.*']
+            tags: [*release-tag]
         permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD

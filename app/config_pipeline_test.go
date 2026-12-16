@@ -125,7 +125,7 @@ func TestMerklePatriciaForestryLibraryCI(t *testing.T) {
 		}
 		wantTriggers := map[string]any{
 			"pull_request": nil,
-			"push":         map[string]any{"branches": []any{"main"}, "tags": []any{"v*"}},
+			"push":         map[string]any{"branches": []any{"main"}, "tags": []any{"v*.*.*"}},
 		}
 		if !reflect.DeepEqual(checks.Triggers, wantTriggers) {
 			t.Errorf("go-test triggers = %v, want %v", checks.Triggers, wantTriggers)
@@ -169,6 +169,45 @@ func TestGoLibraryReleaseProfileRestrictsPipelineTags(t *testing.T) {
 		return
 	}
 	t.Fatal("gompact is missing from repos-config.yaml")
+}
+
+func TestManagedReleaseTagFilters(t *testing.T) {
+	// A broader test trigger also admits that tag to the publish job in a combined workflow.
+	date := "v" + strings.Repeat("[0-9]", 8) + "-"
+	exceptions := map[string][]any{
+		"blinklabs-io/docker-cardano-configs/publish.yml": {"v*.*.*", date + "[0-9]", date + "[0-9][0-9]", date + "[0-9][0-9][0-9]"},
+		"blinklabs-io/docker-cardano-db-sync/publish.yml": {"v*.*.*.*"},
+	}
+	check := func(key string, triggers map[string]any) {
+		push, _ := triggers["push"].(map[string]any)
+		tags, filtered := push["tags"]
+		want, special := exceptions[key]
+		if special {
+			delete(exceptions, key)
+		} else if filtered {
+			want = []any{"v*.*.*"}
+		} else {
+			return
+		}
+		if !reflect.DeepEqual(tags, want) {
+			t.Errorf("%s push tags = %v, want %v", key, tags, want)
+		}
+	}
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.SyncPaused {
+			continue
+		}
+		standalone, pipelines := groupPipelines(repo.Workflows)
+		for _, wf := range standalone {
+			check(repo.Name+"/"+wf.DestinationFile, wf.Triggers)
+		}
+		for _, members := range pipelines {
+			check(repo.Name+"/"+members[0].Pipeline, pipelineTriggers(members))
+		}
+	}
+	for key := range exceptions {
+		t.Errorf("missing workflow with a custom tag filter: %s", key)
+	}
 }
 
 func TestConfiguredDependabotManifestsValidate(t *testing.T) {
@@ -325,7 +364,7 @@ func TestPlutigoGoWorkflowInputs(t *testing.T) {
 		wantTriggers := map[string]interface{}{
 			"workflow_dispatch": nil,
 			"pull_request":      nil,
-			"push":              map[string]interface{}{"branches": []interface{}{"main"}, "tags": []interface{}{"v*"}},
+			"push":              map[string]interface{}{"branches": []interface{}{"main"}, "tags": []interface{}{"v*.*.*"}},
 		}
 		if !reflect.DeepEqual(workflow.Triggers, wantTriggers) {
 			t.Errorf("go-test.yml triggers = %v, want %v", workflow.Triggers, wantTriggers)
@@ -455,7 +494,7 @@ func TestDingoctlGoChecks(t *testing.T) {
 		goTest := findWorkflow(t, repo.Workflows, "go-test.yml")
 		wantTriggers := map[string]interface{}{
 			"pull_request": nil,
-			"push":         map[string]interface{}{"branches": []interface{}{"main"}, "tags": []interface{}{"v*"}},
+			"push":         map[string]interface{}{"branches": []interface{}{"main"}, "tags": []interface{}{"v*.*.*"}},
 		}
 		if !reflect.DeepEqual(goTest.Triggers, wantTriggers) {
 			t.Errorf("go-test.yml triggers = %v, want %v", goTest.Triggers, wantTriggers)

@@ -8,6 +8,16 @@ The engine reads `repos-config.yaml`, and for each active repository it
 reconciles repository settings, collaborators, team grants, branch protection, and the
 generated workflow wrapper files directly on that repository's default branch.
 
+## Release tags
+
+Managed tag triggers share `release_tag` (`v*.*.*`) in `repos-config.yaml`.
+Combined workflows accept tags from any of their jobs, so tests and publishers
+use the same pattern. It excludes `v1` and `v1.2`, while still matching
+`v1.2.3`, `v1.2.3-rc1` and `v1.2.3.4`. This glob does not validate SemVer.
+
+`docker-cardano-configs` also accepts date tags with a numeric revision such
+as `v20261204-1`. `docker-cardano-db-sync` requires four version components.
+
 ## Governed Go CI
 
 `go_ci_defaults` in `repos-config.yaml` is the organization baseline. The
