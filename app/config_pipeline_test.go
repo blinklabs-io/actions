@@ -52,9 +52,6 @@ func wantSharedWorkflow(repo, file, destination string) string {
 		}
 	case "reuseable-release-dispatch.yml":
 		ref = standardReleaseSHA
-		if repo == "blinklabs-io/adder" {
-			ref = "7328ad66dec3a12676f5a9d1948fa74946712613"
-		}
 	case "reuseable-flutter.yml":
 		if destination == "publish.yml" {
 			ref = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
@@ -592,11 +589,6 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			continue
 		}
 		dockerRepos[repo.Name] = true
-		for _, wf := range source.Profiles[repo.Profile].Workflows {
-			if wf.DestinationFile == fanoutWorkflowFile {
-				t.Errorf("%s: a Docker profile should not grant the dispatch token", repo.Name)
-			}
-		}
 	}
 	if len(dockerRepos) == 0 {
 		t.Fatal("no Docker profile repositories found")
@@ -968,6 +960,13 @@ func TestReleaseDispatchersUseReviewedContract(t *testing.T) {
 	}
 	declared := map[string]bool{}
 	for _, repo := range source.Repositories {
+		if !repo.SyncPaused {
+			for _, group := range [][]WorkflowConfig{repo.Workflows, repo.AdditionalWorkflows, source.Profiles[repo.Profile].Workflows} {
+				if slices.ContainsFunc(group, isDispatcher) {
+					t.Errorf("%s must derive its dispatcher from release targets", repo.Name)
+				}
+			}
+		}
 		if len(repo.ReleaseFanout) > 0 {
 			declared[repo.Name] = true
 		}

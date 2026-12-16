@@ -1042,17 +1042,6 @@ repositories:
           apple-team-id: APPLE_TEAM_ID
         params:
           config: *adder_macos_config
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@7328ad66dec3a12676f5a9d1948fa74946712613"
-        triggers:
-          workflow_run:
-            types: [completed]
-            workflows: [ci]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
     release_fanout:
       - repo: blinklabs-io/ansible-cardano
         type: ansible-role
