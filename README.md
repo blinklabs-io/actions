@@ -300,14 +300,18 @@ are all unmatched fails the run instead of doing nothing.
 
 For a repository declaring `release_fanout`, the engine injects
 `release-fanout.yml` only when no explicit workflow or profile already declares
-that file. Set `release_fanout_dispatch_ref` to a reviewed full commit SHA of
-`shared-actions` containing `reuseable-release-dispatch.yml`. The generated
-wrapper follows the publisher's rendered workflow name, including a publisher
-inside a combined CI pipeline. An empty ref disables automatic injection.
-Explicit dispatchers keep their own references.
+that file. The generated wrapper follows the publisher's rendered workflow
+name, including a publisher inside a combined CI pipeline. An empty
+`release_fanout_dispatch_ref` disables automatic injection. Explicit
+dispatchers keep their own references.
 
-The wrapper sends a `repository_dispatch` using `ORG_PROJECT_PAT`, which needs
-only Contents read/write on `blinklabs-io/actions`. The central
+Set `release_fanout_dispatch_ref` to a full lowercase commit SHA of
+`shared-actions` containing `reuseable-release-dispatch.yml`. The dispatcher
+receives `ORG_PROJECT_PAT`, so review changes to it as privileged code before
+updating the pin.
+
+The dispatcher needs only Contents read/write on `blinklabs-io/actions` to
+send a `repository_dispatch` event. The central
 `.github/workflows/release-fanout.yml` receives that dispatch. Run it by hand
 with the `release-fanout` workflow's `workflow_dispatch` (dry-run by default).
 The daily backstop re-applies each product's latest release.
