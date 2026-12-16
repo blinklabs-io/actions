@@ -1524,6 +1524,21 @@ repositories:
         triggers: *go-ci-check-triggers
   - name: blinklabs-io/cardano-mithril-stm
     <<: *repository-standard
+    dependabot: |
+      version: 2
+      updates:
+        - package-ecosystem: github-actions
+          directory: /
+          schedule:
+            interval: weekly
+        - package-ecosystem: gomod
+          directory: /
+          schedule:
+            interval: weekly
+        - package-ecosystem: cargo
+          directory: /reference
+          schedule:
+            interval: weekly
     workflows:
       - *conventional-commits
 
