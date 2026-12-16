@@ -32,7 +32,7 @@ type Config struct {
 	ExternalReleaseFanout []ReleaseFanoutSource `yaml:"external_release_fanout"`
 
 	// ReleaseFanoutDispatchRef pins automatically injected dispatch wrappers
-	// to an actions commit. Empty disables injection, not workflow entries
+	// to a shared-actions commit. Empty disables injection, not workflow entries
 	// configured directly or through a profile.
 	ReleaseFanoutDispatchRef string `yaml:"release_fanout_dispatch_ref"`
 }

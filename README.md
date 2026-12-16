@@ -8,6 +8,16 @@ The engine reads `repos-config.yaml`, and for each active repository it
 reconciles repository settings, collaborators, team grants, branch protection, and the
 generated workflow wrapper files directly on that repository's default branch.
 
+## Release tags
+
+Managed tag triggers share `release_tag` (`v*.*.*`) in `repos-config.yaml`.
+Combined workflows accept tags from any of their jobs, so tests and publishers
+use the same pattern. It excludes `v1` and `v1.2`, while still matching
+`v1.2.3`, `v1.2.3-rc1` and `v1.2.3.4`. This glob does not validate SemVer.
+
+`docker-cardano-configs` also accepts date tags with a numeric revision such
+as `v20261204-1`. `docker-cardano-db-sync` requires four version components.
+
 ## Governed Go CI
 
 `go_ci_defaults` in `repos-config.yaml` is the organization baseline. The
@@ -290,18 +300,18 @@ are all unmatched fails the run instead of doing nothing.
 
 For a repository declaring `release_fanout`, the engine injects
 `release-fanout.yml` only when no explicit workflow or profile already declares
-that file. The top-level `release_fanout_dispatch_ref` pins these injected
-wrappers to a full lowercase commit SHA of `actions` containing
-`reuseable-release-dispatch.yml`. An empty ref disables automatic injection.
+that file. The generated wrapper follows the publisher's rendered workflow
+name, including a publisher inside a combined CI pipeline. An empty
+`release_fanout_dispatch_ref` disables automatic injection. Explicit
+dispatchers keep their own references.
 
-Workflows configured directly or through a profile retain their own
-`reusable_workflow` reference and are rendered even when the dispatch ref is
-empty. The Docker fanout profiles use the public `shared-actions` workflow;
-the dispatch ref does not change their source. The dispatcher receives a
-secret, so review changes to the shared implementation as privileged code.
+Set `release_fanout_dispatch_ref` to a full lowercase commit SHA of
+`shared-actions` containing `reuseable-release-dispatch.yml`. The dispatcher
+receives `ORG_PROJECT_PAT`, so review changes to it as privileged code before
+updating the pin.
 
-The wrapper sends a `repository_dispatch` using `ORG_PROJECT_PAT`, which needs
-only Contents read/write on `blinklabs-io/actions`. The central
+The dispatcher needs only Contents read/write on `blinklabs-io/actions` to
+send a `repository_dispatch` event. The central
 `.github/workflows/release-fanout.yml` receives that dispatch. Run it by hand
 with the `release-fanout` workflow's `workflow_dispatch` (dry-run by default).
 The daily backstop re-applies each product's latest release.

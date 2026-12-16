@@ -124,7 +124,7 @@ func injectFanoutWorkflow(repo *RepoConfig, ref string) {
 	repo.Workflows = append(repo.Workflows, WorkflowConfig{
 		DestinationFile:  fanoutWorkflowFile,
 		WorkflowName:     "release-fanout",
-		ReusableWorkflow: "blinklabs-io/actions/.github/workflows/reuseable-release-dispatch.yml@" + ref,
+		ReusableWorkflow: sharedWorkflowPrefix + "reuseable-release-dispatch.yml@" + ref,
 		Triggers: map[string]interface{}{
 			// Releases are published with GITHUB_TOKEN, which never fires a
 			// `release` event, so follow the publish workflow instead.
