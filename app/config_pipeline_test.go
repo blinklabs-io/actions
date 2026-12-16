@@ -583,15 +583,8 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 	if err := yaml.Unmarshal(data, &source); err != nil {
 		t.Fatal(err)
 	}
-	fanoutProfiles := map[string]bool{
-		"docker-standard-fanout":     true,
-		"docker-actions-only-fanout": true,
-	}
-	fanoutTriggers := map[string]interface{}{
-		"workflow_run": map[string]interface{}{
-			"workflows": []interface{}{"publish"},
-			"types":     []interface{}{"completed"},
-		},
+	if source.ReleaseFanoutDispatchRef != standardReleaseSHA {
+		t.Fatal("generated dispatchers must use the reviewed shared-actions revision")
 	}
 	dockerRepos := make(map[string]bool)
 	for _, repo := range source.Repositories {
@@ -599,17 +592,10 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			continue
 		}
 		dockerRepos[repo.Name] = true
-		if len(repo.ReleaseFanout) == 0 {
-			continue
-		}
-		declared := false
 		for _, wf := range source.Profiles[repo.Profile].Workflows {
-			if wf.DestinationFile == "release-fanout.yml" {
-				declared = true
+			if wf.DestinationFile == fanoutWorkflowFile {
+				t.Errorf("%s: a Docker profile should not grant the dispatch token", repo.Name)
 			}
-		}
-		if !fanoutProfiles[repo.Profile] || !declared {
-			t.Errorf("%s must declare release-fanout.yml in a Docker fanout profile", repo.Name)
 		}
 	}
 	if len(dockerRepos) == 0 {
@@ -641,14 +627,6 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 		}
 		for _, wf := range repo.Workflows {
 			if dockerCalls != nil {
-				if wf.DestinationFile == "release-fanout.yml" {
-					if wf.Secrets["token"] != "ORG_PROJECT_PAT" {
-						t.Errorf("%s release-fanout.yml must map token to ORG_PROJECT_PAT", repo.Name)
-					}
-					if !reflect.DeepEqual(wf.Triggers, fanoutTriggers) {
-						t.Errorf("%s release-fanout.yml must run when publish completes", repo.Name)
-					}
-				}
 				file, expected := dockerCalls[wf.DestinationFile]
 				want := wantSharedWorkflow(repo.Name, file, wf.DestinationFile)
 				if !expected || wf.ReusableWorkflow != want {
@@ -976,7 +954,7 @@ func TestMigratedWorkflowsUseSharedEntryPoints(t *testing.T) {
 	}
 }
 
-func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
+func TestReleaseDispatchersUseReviewedContract(t *testing.T) {
 	data, err := os.ReadFile("../repos-config.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -990,20 +968,14 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 	}
 	declared := map[string]bool{}
 	for _, repo := range source.Repositories {
-		for _, workflows := range [][]WorkflowConfig{repo.Workflows, source.Profiles[repo.Profile].Workflows} {
-			for _, wf := range workflows {
-				if isDispatcher(wf) {
-					declared[repo.Name] = true
-				}
-			}
+		if len(repo.ReleaseFanout) > 0 {
+			declared[repo.Name] = true
 		}
 	}
-	if len(declared) == 0 {
-		t.Fatal("no explicit release dispatchers configured")
-	}
-	for _, name := range []string{"blinklabs-io/tx-submit-api", "blinklabs-io/tx-submit-api-mirror", "blinklabs-io/cardano-up", "blinklabs-io/cdnsd"} {
-		if !declared[name] {
-			t.Errorf("%s must declare its release dispatcher explicitly", name)
+	// Existing downstream consumers depend on these four service publishers.
+	for _, name := range []string{"tx-submit-api", "tx-submit-api-mirror", "cardano-up", "cdnsd"} {
+		if !declared["blinklabs-io/"+name] {
+			t.Errorf("%s is missing its release targets", name)
 		}
 	}
 	wt, err := newWorkflowTemplate(t)
@@ -1013,6 +985,11 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 	pt := newPipelineTemplate(t)
 	for _, repo := range loadRealConfig(t).Repositories {
 		if !declared[repo.Name] {
+			for _, wf := range repo.Workflows {
+				if isDispatcher(wf) {
+					t.Errorf("%s received a dispatcher without downstream targets", repo.Name)
+				}
+			}
 			continue
 		}
 		delete(declared, repo.Name)
@@ -1052,7 +1029,7 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 			}
 		}
 		if len(publishers) == 0 {
-			t.Fatalf("%s explicit dispatcher has no rendered publisher", repo.Name)
+			t.Fatalf("%s dispatcher has no rendered publisher", repo.Name)
 		}
 		var names []string
 		for name := range publishers {
@@ -1074,6 +1051,9 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 			if !isDispatcher(wf) {
 				continue
 			}
+			if found {
+				t.Errorf("%s has more than one dispatcher", repo.Name)
+			}
 			found = true
 			want := wantSharedWorkflow(repo.Name, "reuseable-release-dispatch.yml", wf.DestinationFile)
 			if wf.ReusableWorkflow != want || wf.PinToLatestChange {
@@ -1085,16 +1065,26 @@ func TestExplicitReleaseDispatchersUseReviewedContract(t *testing.T) {
 			if !reflect.DeepEqual(wf.Permissions, map[string]string{"contents": "read"}) {
 				t.Errorf("%s %s must grant only contents: read", repo.Name, wf.DestinationFile)
 			}
-			if !reflect.DeepEqual(wf.Triggers, wantTriggers) {
-				t.Errorf("%s %s must run on workflow_run completed for rendered publishers %v", repo.Name, wf.DestinationFile, names)
+			body, err := renderWorkflow(wt, wf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rendered struct {
+				On map[string]interface{} `yaml:"on"`
+			}
+			if err := yaml.Unmarshal(body, &rendered); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(rendered.On, wantTriggers) {
+				t.Errorf("%s %s has triggers %v, want %v", repo.Name, wf.DestinationFile, rendered.On, wantTriggers)
 			}
 		}
 		if !found {
-			t.Errorf("%s is missing its explicit release dispatcher", repo.Name)
+			t.Errorf("%s is missing its release dispatcher", repo.Name)
 		}
 	}
 	if len(declared) != 0 {
-		t.Errorf("explicit dispatcher repositories missing from expanded config: %v", declared)
+		t.Errorf("dispatcher repositories missing from expanded config: %v", declared)
 	}
 }
 

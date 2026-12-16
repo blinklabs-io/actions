@@ -152,7 +152,7 @@ func TestInjectFanoutWorkflow(t *testing.T) {
 	}
 	wf := repo.Workflows[0]
 	if wf.DestinationFile != fanoutWorkflowFile ||
-		!strings.HasSuffix(wf.ReusableWorkflow, "reuseable-release-dispatch.yml@"+testFanoutRef) ||
+		wf.ReusableWorkflow != sharedWorkflowPrefix+"reuseable-release-dispatch.yml@"+testFanoutRef ||
 		wf.Secrets["token"] != "ORG_PROJECT_PAT" ||
 		wf.Permissions["contents"] != "read" {
 		t.Fatalf("unexpected wrapper: %+v", wf)
@@ -176,6 +176,36 @@ func TestInjectFanoutWorkflow(t *testing.T) {
 	injectFanoutWorkflow(&none, testFanoutRef)
 	if len(none.Workflows) != 0 {
 		t.Fatal("repo without release_fanout must not get a wrapper")
+	}
+}
+
+func TestProfileDispatchFollowsTargets(t *testing.T) {
+	raw, err := os.ReadFile("../repos-config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg Config
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	// A profile must work both with and without downstream targets.
+	for _, profile := range []string{"go-service", "docker-standard"} {
+		for _, enabled := range []bool{false, true} {
+			repo := RepoConfig{
+				Name: "example/product", Profile: profile,
+				Vars: map[string]string{"service": "product", "image": "product", "description": "test"},
+			}
+			if enabled {
+				repo.ReleaseFanout = []FanoutTarget{{Repo: "example/consumer", Type: "version-refs", Refs: []string{"README.md"}}}
+			}
+			cfg.Repositories = []RepoConfig{repo}
+			if err := expandProfiles(&cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := workflowExists(cfg.Repositories[0].Workflows, fanoutWorkflowFile); got != enabled {
+				t.Errorf("%s with targets=%t: dispatcher present=%t", profile, enabled, got)
+			}
+		}
 	}
 }
 

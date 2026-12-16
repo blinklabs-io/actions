@@ -21,11 +21,9 @@ branch_protection_defaults: &branch_protection_defaults
   allow_deletions: false
   lock_branch: false
 
-# Actions commit for automatically injected release-fanout.yml wrappers;
-# it must contain reuseable-release-dispatch.yml. Empty skips injection.
-# Explicit workflow and profile entries use their own reusable_workflow
-# references and remain enabled when this ref is empty.
-release_fanout_dispatch_ref: e0caeb743570431ebc4e26aeea54cdf8ab6a0a33
+# This shared-actions revision receives a dispatch token. Keep the full reviewed
+# SHA here. Explicit wrappers retain their own pins when injection is disabled.
+release_fanout_dispatch_ref: d90d0eef9c2d00ecac430e1b184ac2993ac768fb
 
 # Upstream releases that update Blink Labs roles without managing upstream repos.
 external_release_fanout:
@@ -186,7 +184,7 @@ profiles:
           ghcr-image: "blinklabs-io/${image}"
           description: "${description}"
 
-  docker-actions-only: &docker-actions-only
+  docker-actions-only:
     <<: *docker-standard
     dependabot: |
       version: 2
@@ -213,28 +211,6 @@ profiles:
             interval: weekly
           commit-message:
             prefix: "chore(deps):"
-
-  docker-standard-fanout:
-    <<: *docker-standard
-    workflows: &docker-fanout-workflows
-      - *conventional-commits
-      - *docker-ci
-      - *docker-publish
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: &release-dispatch-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          workflow_run:
-            workflows: [publish]
-            types: [completed]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
-
-  docker-actions-only-fanout:
-    <<: *docker-actions-only
-    workflows: *docker-fanout-workflows
 
   # repository-standard: baseline governance for repositories whose CI and
   # release workflows are still maintained locally. Release workflows are
@@ -308,6 +284,8 @@ profiles:
 
       - <<: *go-test-standard
         pipeline: ci.yml
+        pipeline_name: ci
+        job_id: go-test
         # No push to main: it re-ran the suite the pull request had just
         # passed. A release tag still runs it, because publish needs it and the
         # tagged commit is otherwise never tested as itself.
@@ -326,18 +304,15 @@ profiles:
         triggers:
           push:
             tags: ['v*.*.*']
+        # GitHub checks publish-examples permissions at load time, even when
+        # a library such as Plutigo leaves build-examples disabled.
         permissions:
           contents: write
           id-token: write
           attestations: write
 
   go-ci-standard:
-    settings:
-      delete_branch_on_merge: true
-    collaborators: []
-    branch_protection:
-      - branch: main
-        <<: *branch_protection_defaults
+    <<: *repository-standard
     workflows:
       - *conventional-commits
 
@@ -386,12 +361,7 @@ profiles:
           update-go-proxy: "true"
 
   go-ci-verified:
-    settings:
-      delete_branch_on_merge: true
-    collaborators: []
-    branch_protection:
-      - branch: main
-        <<: *branch_protection_defaults
+    <<: *repository-standard
     workflows:
       - *conventional-commits
 
@@ -430,6 +400,45 @@ profiles:
               OUTPUT_NAME="$OUTPUT_NAME.exe"
             fi
             GOOS="$MATRIX_OS" GOARCH="$MATRIX_ARCH" go build -ldflags "-s -w -X main.Version=$RELEASE_TAG -X main.Commit=$COMMIT_HASH -X main.BuildDate=$BUILD_DATE" -o "$OUTPUT_NAME" ./cmd/buidlerfest
+
+  go-service:
+    <<: *repository-standard
+    workflows:
+      - *conventional-commits
+
+      - <<: *go-test-standard
+        pipeline: ci.yml
+        pipeline_name: ci
+
+      - <<: *docker-ci
+        triggers:
+          pull_request:
+            branches: [main]
+            paths: &docker-ci-go-service-paths
+              - Dockerfile
+              - .dockerignore
+              - cmd/**
+              - docs/**
+              - internal/**
+              - go.*
+              - .github/workflows/ci-docker.yml
+        params:
+          <<: *docker-ci-default-params
+          image-name: "blinklabs-io/${service}"
+
+      - <<: *go-service-publish
+        triggers:
+          push:
+            branches: [main]
+            tags: ['v*.*.*']
+        permissions: *go-service-publish-permissions
+        secrets:
+          docker-password: DOCKER_PASSWORD
+        params:
+          binary-name: "${service}"
+          docker-image: "blinklabs/${service}"
+          description: "${description}"
+
 
 repositories:
   - name: blinklabs-io/shared-actions
@@ -470,66 +479,15 @@ repositories:
         reusable_workflow: "./.github/workflows/reuseable-conventional-commits.yml"
 
   - name: blinklabs-io/tx-submit-api
-    settings:
-      delete_branch_on_merge: true
-    collaborators: []
-    branch_protection:
-      - branch: main
-        # required_status_checks will be updated after the first PR run
-        # confirms the generated workflow check names (orchestrate / <job>).
-        <<: *branch_protection_defaults
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-
-      - <<: *docker-ci
-        triggers:
-          pull_request:
-            branches: [main]
-            paths: &docker-ci-go-service-paths
-              - Dockerfile
-              - .dockerignore
-              - cmd/**
-              - docs/**
-              - internal/**
-              - go.*
-              - .github/workflows/ci-docker.yml
+    # Confirm generated workflow check names before requiring them in branch protection.
+    profile: go-service
+    vars:
+      service: tx-submit-api
+      description: "A Go implementation of the Cardano Submit API service"
+    overrides:
+      publish.yml:
         params:
-          <<: *docker-ci-default-params
-          image-name: "blinklabs-io/tx-submit-api"
-
-      - destination_file: publish.yml
-        pipeline: ci.yml
-        needs: [go-test]
-        if: github.event_name == 'push'
-        workflow_name: "publish"
-        reusable_workflow: *publish-workflow
-        triggers:
-          push:
-            branches: [main]
-            tags: ['v*.*.*']
-        permissions: *go-service-publish-permissions
-        secrets:
-          docker-password: DOCKER_PASSWORD
-        params:
-          binary-name: "tx-submit-api"
-          docker-image: "blinklabs/tx-submit-api"
-          description: "A Go implementation of the Cardano Submit API service"
           update-go-proxy: "true"
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: *release-dispatch-workflow
-        triggers:
-          workflow_run:
-            workflows: [ci]
-            types: [completed]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
     release_fanout:
       - repo: blinklabs-io/ansible-cardano
         type: ansible-role
@@ -543,67 +501,22 @@ repositories:
         file: docker-compose.yaml
         var: TX_SUBMIT_API_VERSION
   - name: blinklabs-io/tx-submit-api-mirror
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-        job_id: go-test
-
-      - <<: *docker-ci
-        triggers:
-          pull_request:
-            branches: [main]
-            paths: *docker-ci-go-service-paths
-        params:
-          <<: *docker-ci-default-params
-          image-name: "blinklabs-io/tx-submit-api-mirror"
-
-      - <<: *go-service-publish
-        triggers:
-          push:
-            branches: [main]
-            tags: ['v*.*.*']
-        permissions: *go-service-publish-permissions
-        secrets:
-          docker-password: DOCKER_PASSWORD
-        params:
-          binary-name: "tx-submit-api-mirror"
-          docker-image: "blinklabs/tx-submit-api-mirror"
-          description: "A Cardano Submit API mirror service"
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: *release-dispatch-workflow
-        triggers:
-          workflow_run:
-            workflows: [ci]
-            types: [completed]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
+    profile: go-service
+    vars:
+      service: tx-submit-api-mirror
+      description: "A Cardano Submit API mirror service"
     release_fanout:
       - repo: blinklabs-io/ansible-cardano
         type: ansible-role
         role: tx_submit_api_mirror
         refs: [roles/tx_submit_api_mirror/README.md]
   - name: blinklabs-io/txtop
-    settings:
-      delete_branch_on_merge: true
-    collaborators: []
-    branch_protection:
-      - branch: main
-        <<: *branch_protection_defaults
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-
-      - <<: *docker-ci
+    profile: go-service
+    vars:
+      service: txtop
+      description: "txtop is a mempool display tool for a Cardano Node"
+    overrides:
+      ci-docker.yml:
         triggers:
           pull_request:
             branches: [main]
@@ -613,27 +526,8 @@ repositories:
               - '*.go'
               - go.*
               - .github/workflows/ci-docker.yml
+      publish.yml:
         params:
-          <<: *docker-ci-default-params
-          image-name: "blinklabs-io/txtop"
-
-      - destination_file: publish.yml
-        pipeline: ci.yml
-        needs: [go-test]
-        if: github.event_name == 'push'
-        workflow_name: "publish"
-        reusable_workflow: *publish-workflow
-        triggers:
-          push:
-            branches: [main]
-            tags: ['v*.*.*']
-        permissions: *go-service-publish-permissions
-        secrets:
-          docker-password: DOCKER_PASSWORD
-        params:
-          binary-name: "txtop"
-          docker-image: "blinklabs/txtop"
-          description: "txtop is a mempool display tool for a Cardano Node"
           go-version: "1.26.x"
   - name: blinklabs-io/cardano-txpump
     <<: *repository-standard
@@ -740,7 +634,7 @@ repositories:
           go-version: "1.26.x"
           binary-target-matrix: '[{"os":"linux","arch":"amd64"},{"os":"linux","arch":"arm64"}]'
   - name: blinklabs-io/docker-cardano-configs
-    profile: docker-actions-only-fanout
+    profile: docker-actions-only
     vars:
       image: cardano-configs
       description: Configuration files for named Cardano blockchain networks
@@ -802,7 +696,7 @@ repositories:
         params:
           enable-trivy-scan: 'true'
   - name: blinklabs-io/docker-cardano-cli
-    profile: docker-standard-fanout
+    profile: docker-standard
     vars:
       image: cardano-cli
       description: Cardano CLI built from source on Debian
@@ -819,7 +713,7 @@ repositories:
         type: cardano-up-package
         package: cardano-cli
   - name: blinklabs-io/docker-cardano-node
-    profile: docker-standard-fanout
+    profile: docker-standard
     vars:
       image: cardano-node
       description: Cardano Node built from source on Debian
@@ -877,7 +771,7 @@ repositories:
           # Undefined runtime library paths fail BuildKit validation.
           check-dockerfile: "false"
   - name: blinklabs-io/docker-cardano-db-sync
-    profile: docker-standard-fanout
+    profile: docker-standard
     vars:
       image: cardano-db-sync
       description: Cardano DB-sync built from source on Debian
@@ -986,7 +880,7 @@ repositories:
       image: mithril-signer
       description: Mithril signer built from source on Debian
   - name: blinklabs-io/docker-mithril-client
-    profile: docker-standard-fanout
+    profile: docker-standard
     vars:
       image: mithril-client
       description: Mithril client built from source on Debian
@@ -1448,15 +1342,12 @@ repositories:
   # Docker Hub description, docker-password secret and the linux/darwin-only
   # binary matrix need to be provided.
   - name: blinklabs-io/cardano-up
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-
-      - <<: *docker-ci
+    profile: go-service
+    vars:
+      service: cardano-up
+      description: "Command line utility for managing Cardano services for local development"
+    overrides:
+      ci-docker.yml:
         triggers:
           pull_request:
             branches: [main]
@@ -1470,38 +1361,15 @@ repositories:
               - pkgmgr/**
               - go.*
               - .github/workflows/ci-docker.yml
-        params:
-          <<: *docker-ci-default-params
-          image-name: "blinklabs-io/cardano-up"
-
-      - <<: *go-service-publish
+      publish.yml:
         # The shared publisher receives tap-write credentials for formula updates.
-        triggers:
-          push:
-            branches: [main]
-            tags: ['v*.*.*']
-        permissions: *go-service-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
           homebrew-tap-token: ORG_PROJECT_PAT
         params:
-          binary-name: "cardano-up"
-          docker-image: "blinklabs/cardano-up"
-          description: "Command line utility for managing Cardano services for local development"
           binary-target-matrix: '[{"os":"linux","arch":"amd64"},{"os":"linux","arch":"arm64"},{"os":"darwin","arch":"amd64"},{"os":"darwin","arch":"arm64"}]'
           homebrew-tap-repository: "blinklabs-io/homebrew-cardano"
           homebrew-formula-path: "Formula/cardano-up.rb"
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: *release-dispatch-workflow
-        triggers:
-          workflow_run:
-            workflows: [ci]
-            types: [completed]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
     release_fanout:
       - repo: blinklabs-io/cardano-up-packages
         type: cardano-up-package
@@ -1553,43 +1421,15 @@ repositories:
   # coverage; nilaway skips a stack-machine docstring. benchmark.yml is repository-specific
   # and remains hand-maintained.
   - name: blinklabs-io/plutigo
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
+    profile: go-library-release
+    overrides:
+      go-test.yml:
         triggers:
+          <<: *go-ci-check-triggers
           workflow_dispatch:
-          pull_request:
-          push:
-            branches: [main]
-            tags: ['v*']
         params:
-          <<: *go-test-standard-params
           nilaway-exclude-file-docstrings: "<nilaway skip stack-machine>"
           submodules: "true"
-
-      - <<: &go-library-tag-publish
-          destination_file: publish.yml
-          pipeline: ci.yml
-          needs: [go-test]
-          if: github.event_name == 'push' && github.ref_type == 'tag'
-          workflow_name: "publish"
-          reusable_workflow: *go-library-release-workflow
-          triggers:
-            push:
-              tags: ['v*.*.*']
-        # reuseable-go-library-release's publish-examples job statically
-        # declares id-token/attestations write. GitHub validates a called
-        # workflow's permission requirements at load time regardless of the
-        # job's runtime if: gate, so the caller must grant the full set even
-        # though plutigo leaves build-examples unset and never runs that job.
-        permissions: &go-library-release-permissions
-          contents: write
-          id-token: write
-          attestations: write
   # Benchmarks, fuzzing and cardano-node integration use repository-specific workflows.
   - name: blinklabs-io/gompact
     profile: go-library-release
@@ -1680,31 +1520,15 @@ repositories:
         params:
           go-version: "1.26.x"
   - name: blinklabs-io/cardano-models
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-        job_id: go-test
-        params:
-          <<: *go-test-standard-params
-      - <<: *go-library-tag-publish
-        permissions: *go-library-release-permissions
+    profile: go-library-release
+    overrides:
+      go-test.yml:
+        triggers: *go-ci-check-triggers
   - name: blinklabs-io/go-bip39
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-        job_id: go-test
-        params:
-          <<: *go-test-standard-params
-      - <<: *go-library-tag-publish
-        permissions: *go-library-release-permissions
+    profile: go-library-release
+    overrides:
+      go-test.yml:
+        triggers: *go-ci-check-triggers
   - name: blinklabs-io/cardano-mithril-stm
     <<: *repository-standard
     workflows:
@@ -1718,19 +1542,12 @@ repositories:
           <<: *go-test-standard-params
           # The module path in go.mod still uses the original repository name.
           nilaway-include-pkgs: "github.com/blinklabs-io/cardano-mithril"
-      - <<: *go-library-tag-publish
-        permissions: *go-library-release-permissions
-  - name: blinklabs-io/merkle-patricia-forestry
-    <<: *repository-standard
-    workflows:
-      - *conventional-commits
-
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-        job_id: go-test
-
       - *go-library-release-publish
+  - name: blinklabs-io/merkle-patricia-forestry
+    profile: go-library-release
+    overrides:
+      go-test.yml:
+        triggers: *go-ci-check-triggers
   - name: blinklabs-io/dmq-lib
     settings:
       delete_branch_on_merge: true
@@ -1763,28 +1580,12 @@ repositories:
   # cdnsd's normal and race test passes now share the Go test wrapper. Its
   # standalone govulncheck job is covered by the separate shared wrapper.
   - name: blinklabs-io/cdnsd
-    <<: *repository-standard
-    workflows:
-      - <<: *go-test-standard
-        pipeline: ci.yml
-        pipeline_name: ci
-        job_id: go-test
-        params:
-          <<: *go-test-standard-params
-      - *conventional-commits
-
-      - destination_file: govulncheck.yml
-        workflow_name: "govulncheck"
-        reusable_workflow: *govulncheck-workflow
-        permissions: *govulncheck-permissions
-        triggers:
-          schedule:
-            - cron: '0 0 * * 1'
-          workflow_dispatch:
-        params:
-          go-version: "1.26.x"
-
-      - <<: *docker-ci
+    profile: go-service
+    vars:
+      service: cdnsd
+      description: "DNS resolver for Handshake SLDs on Cardano"
+    overrides:
+      ci-docker.yml:
         triggers:
           pull_request:
             branches: [main]
@@ -1797,36 +1598,20 @@ repositories:
               - internal/**
               - go.*
               - .github/workflows/ci-docker.yml
+      publish.yml:
         params:
-          <<: *docker-ci-default-params
-          image-name: "blinklabs-io/cdnsd"
-
-      - <<: *go-service-publish
-        pipeline_name: ci
-        job_id: publish
-        triggers:
-          push:
-            branches: [main]
-            tags: ['v*.*.*']
-        permissions: *go-service-publish-permissions
-        secrets:
-          docker-password: DOCKER_PASSWORD
-        params:
-          binary-name: "cdnsd"
-          docker-image: "blinklabs/cdnsd"
-          description: "DNS resolver for Handshake SLDs on Cardano"
           go-version: "1.26.x"
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: *release-dispatch-workflow
+    additional_workflows:
+      - destination_file: govulncheck.yml
+        workflow_name: "govulncheck"
+        reusable_workflow: *govulncheck-workflow
+        permissions: *govulncheck-permissions
         triggers:
-          workflow_run:
-            workflows: [ci]
-            types: [completed]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
+          schedule:
+            - cron: '0 0 * * 1'
+          workflow_dispatch:
+        params:
+          go-version: "1.26.x"
     release_fanout:
       - repo: blinklabs-io/ansible-cardano
         type: ansible-role

@@ -290,15 +290,11 @@ are all unmatched fails the run instead of doing nothing.
 
 For a repository declaring `release_fanout`, the engine injects
 `release-fanout.yml` only when no explicit workflow or profile already declares
-that file. The top-level `release_fanout_dispatch_ref` pins these injected
-wrappers to a full lowercase commit SHA of `actions` containing
-`reuseable-release-dispatch.yml`. An empty ref disables automatic injection.
-
-Workflows configured directly or through a profile retain their own
-`reusable_workflow` reference and are rendered even when the dispatch ref is
-empty. The Docker fanout profiles use the public `shared-actions` workflow;
-the dispatch ref does not change their source. The dispatcher receives a
-secret, so review changes to the shared implementation as privileged code.
+that file. Set `release_fanout_dispatch_ref` to a reviewed full commit SHA of
+`shared-actions` containing `reuseable-release-dispatch.yml`. The generated
+wrapper follows the publisher's rendered workflow name, including a publisher
+inside a combined CI pipeline. An empty ref disables automatic injection.
+Explicit dispatchers keep their own references.
 
 The wrapper sends a `repository_dispatch` using `ORG_PROJECT_PAT`, which needs
 only Contents read/write on `blinklabs-io/actions`. The central
