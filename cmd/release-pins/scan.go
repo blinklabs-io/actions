@@ -769,6 +769,27 @@ func applyPins(root, release string, pins []pin) ([]string, error) {
 				return nil, err
 			}
 		}
+		if p.Kind == "image" {
+			fields, err := yamlFields(path)
+			if err != nil {
+				return nil, err
+			}
+			parents := ""
+			for _, field := range fields {
+				if field.Line == index {
+					parents = field.Parents
+					break
+				}
+			}
+			for _, field := range fields {
+				if field.Key == "capabilityVersion" && field.Parents == parents && scalar(lines[field.Line]) == p.Current {
+					lines[field.Line], err = replaceScalar(lines[field.Line], p.Target)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		if err = os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
 			return nil, err
 		}
