@@ -782,7 +782,7 @@ func applyPins(root, release string, pins []pin) ([]string, error) {
 				}
 			}
 			for _, field := range fields {
-				if field.Key == "capabilityVersion" && field.Parents == parents && scalar(lines[field.Line]) == p.Current {
+				if field.Key == "capabilityVersion" && field.Parents == parents && (scalar(lines[field.Line]) == current || scalar(lines[field.Line]) == p.Current) {
 					lines[field.Line], err = replaceScalar(lines[field.Line], p.Target)
 					if err != nil {
 						return nil, err

@@ -239,6 +239,44 @@ func TestCapabilityVersionFollowsTagOnlyWhenEqual(t *testing.T) {
 	}
 }
 
+func TestCapabilityVersionFollowsBranchTagOnResume(t *testing.T) {
+	t.Parallel()
+	for name, branchCapability := range map[string]string{
+		"moved with branch tag": "0.95.0",
+		"left at main tag":      "0.94.2",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        digest: \"sha256:old\"\n        capabilityVersion: \"0.94.2\"\n")
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.96.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.96.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			// An existing update branch already moved the tag past main.
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.95.0\"\n        digest: \"sha256:mid\"\n        capabilityVersion: \""+branchCapability+"\"\n")
+			if _, err = applyPins(root, "dingonodes-preview", pins); err != nil {
+				t.Fatal(err)
+			}
+			got := read(t, file)
+			if !strings.Contains(got, "tag: \"0.96.0\"") || !strings.Contains(got, "capabilityVersion: \"0.96.0\"") {
+				t.Fatalf("want tag and capabilityVersion at 0.96.0: %s", got)
+			}
+		})
+	}
+}
+
 func TestRegistryDigestUsesRawManifestBytes(t *testing.T) {
 	root := fixture(t)
 	bin := t.TempDir()
