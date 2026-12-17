@@ -277,6 +277,93 @@ func TestCapabilityVersionFollowsBranchTagOnResume(t *testing.T) {
 	}
 }
 
+func TestCapabilityVersionReconciledWhenBranchTagAtTarget(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ capability, want string }{
+		"left at main tag":   {"0.94.2", "capabilityVersion: \"0.96.0\""},
+		"deliberate differs": {"0.90.0", "capabilityVersion: \"0.90.0\""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        capabilityVersion: \""+tc.capability+"\"\n")
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.96.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.96.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			// An existing update branch moved the tag to the target but not capabilityVersion.
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.96.0\"\n        capabilityVersion: \""+tc.capability+"\"\n")
+			if _, err = applyPins(root, "dingonodes-preview", pins); err != nil {
+				t.Fatal(err)
+			}
+			got := read(t, file)
+			if !strings.Contains(got, "tag: \"0.96.0\"") || !strings.Contains(got, tc.want) {
+				t.Fatalf("want tag at 0.96.0 and %s: %s", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestCapabilityVersionAmbiguousSiblings(t *testing.T) {
+	t.Parallel()
+	// Keys with inline comments and sequence items do not separate the two images' parents.
+	layouts := map[string]func(tag string) string{
+		"commented keys": func(tag string) string {
+			return "nodes:\n  a: # primary\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"" + tag + "\"\n        capabilityVersion: \"0.94.2\"\n  b: # secondary\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.95.0\"\n        capabilityVersion: \"0.94.2\"\n"
+		},
+		"sequence items": func(tag string) string {
+			return "nodes:\n  - name: a\n    image:\n      repository: ghcr.io/example/dingo\n      tag: \"" + tag + "\"\n      capabilityVersion: \"0.94.2\"\n  - name: b\n    image:\n      repository: ghcr.io/example/dingo\n      tag: \"0.95.0\"\n      capabilityVersion: \"0.94.2\"\n"
+		},
+	}
+	for name, tc := range map[string]struct{ layout, branchTag string }{
+		"commented keys tag moves":         {"commented keys", "0.94.2"},
+		"commented keys tag already moved": {"commented keys", "0.95.0"},
+		"sequence items tag moves":         {"sequence items", "0.94.2"},
+		"sequence items tag already moved": {"sequence items", "0.95.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, layouts[tc.layout]("0.94.2"))
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.95.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.95.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			body := layouts[tc.layout](tc.branchTag)
+			write(t, file, body)
+			_, err = applyPins(root, "dingonodes-preview", pins)
+			if err == nil || !strings.Contains(err.Error(), "capabilityVersion is ambiguous") {
+				t.Fatalf("want ambiguous capabilityVersion error, got %v", err)
+			}
+			if got := read(t, file); got != body {
+				t.Fatalf("file changed: %s", got)
+			}
+		})
+	}
+}
+
 func TestRegistryDigestUsesRawManifestBytes(t *testing.T) {
 	root := fixture(t)
 	bin := t.TempDir()
