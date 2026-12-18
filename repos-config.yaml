@@ -982,7 +982,7 @@ repositories:
         if: github.event_name == 'push'
         workflow_name: "publish"
         # Signing and registry credentials must stay bound to a reviewed revision.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@a80f7002ed898be8536905f5a59002fce59890c4"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@749987913d70d9ee83ab7ad50b84304dbfcec9b8"
         triggers:
           push:
             branches: [main]
