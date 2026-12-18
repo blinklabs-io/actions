@@ -8,11 +8,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'repos-config.yaml'
       - '.github/workflows/reuseable-helm-publish.yml'
+      - 'app/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'repos-config.yaml'
+      - 'templates/**'
   workflow_dispatch:
-  schedule:
-    - cron: '17 6 * * *'
 
 concurrency:
   group: governance-sync
