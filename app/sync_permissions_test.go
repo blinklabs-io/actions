@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -45,13 +46,22 @@ func TestGovernanceSyncChecksContextBeforeAppToken(t *testing.T) {
 	if err := yaml.Unmarshal(data, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for _, trigger := range []string{"push", "schedule", "workflow_dispatch"} {
-		if _, ok := workflow.On[trigger]; !ok {
-			t.Errorf("missing %s trigger", trigger)
-		}
+	wantTriggers := map[string]any{
+		"push": map[string]any{
+			"branches": []any{"main"},
+			"paths": []any{
+				".github/workflows/reuseable-helm-publish.yml",
+				"app/**",
+				"go.mod",
+				"go.sum",
+				"repos-config.yaml",
+				"templates/**",
+			},
+		},
+		"workflow_dispatch": nil,
 	}
-	if _, ok := workflow.On["pull_request"]; ok {
-		t.Error("pull requests must not trigger a mutating sync")
+	if !reflect.DeepEqual(workflow.On, wantTriggers) {
+		t.Errorf("sync triggers = %#v, want %#v", workflow.On, wantTriggers)
 	}
 	job := workflow.Jobs["orchestrate-governance"]
 	if job.Environment != "" || !strings.Contains(job.If, "refs/heads/main") {
