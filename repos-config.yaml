@@ -641,6 +641,21 @@ repositories:
     vars:
       image: cardano-configs
       description: Configuration files for named Cardano blockchain networks
+    additional_workflows:
+      - destination_file: check-guardrails.yml
+        workflow_name: "Guardrails Check"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-repo-check.yml@main"
+        permissions:
+          contents: read
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - config/**
+              - scripts/check-guardrails.py
+              - .github/workflows/check-guardrails.yml
+        params:
+          command: "python3 scripts/check-guardrails.py config"
     overrides:
       ci-docker.yml:
         triggers:

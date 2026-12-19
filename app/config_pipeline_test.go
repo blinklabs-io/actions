@@ -658,6 +658,9 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			if len(repo.ReleaseFanout) > 0 {
 				dockerCalls["release-fanout.yml"] = "reuseable-release-dispatch.yml"
 			}
+			if repo.Name == "blinklabs-io/docker-cardano-configs" {
+				dockerCalls["check-guardrails.yml"] = "reuseable-repo-check.yml"
+			}
 		}
 		for _, wf := range repo.Workflows {
 			if dockerCalls != nil {
