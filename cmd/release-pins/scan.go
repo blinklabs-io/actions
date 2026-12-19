@@ -733,14 +733,19 @@ func applyPins(root, release string, pins []pin) ([]string, error) {
 				break
 			}
 		}
-		if old == target || greater {
+		moved := old != target
+		if greater || (!moved && p.Kind != "image") {
 			continue
 		}
-		lines[index], err = replaceScalar(lines[index], p.Target)
-		if err != nil {
-			return nil, err
+		edited := false
+		if moved {
+			lines[index], err = replaceScalar(lines[index], p.Target)
+			if err != nil {
+				return nil, err
+			}
+			edited = true
 		}
-		if p.Kind == "image" && p.Digest != "" {
+		if moved && p.Kind == "image" && p.Digest != "" {
 			fields, err := yamlFields(path)
 			if err != nil {
 				return nil, err
@@ -768,6 +773,41 @@ func applyPins(root, release string, pins []pin) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
+		}
+		if p.Kind == "image" {
+			fields, err := yamlFields(path)
+			if err != nil {
+				return nil, err
+			}
+			parents := ""
+			for _, field := range fields {
+				if field.Line == index {
+					parents = field.Parents
+					break
+				}
+			}
+			capabilityIndex := -1
+			for _, field := range fields {
+				if field.Key == "capabilityVersion" && field.Parents == parents {
+					if capabilityIndex != -1 {
+						return nil, fmt.Errorf("image capabilityVersion is ambiguous for %s: %s", release, p.Path)
+					}
+					capabilityIndex = field.Line
+				}
+			}
+			if capabilityIndex >= 0 {
+				capability := scalar(lines[capabilityIndex])
+				if capability != p.Target && (capability == current || capability == p.Current) {
+					lines[capabilityIndex], err = replaceScalar(lines[capabilityIndex], p.Target)
+					if err != nil {
+						return nil, err
+					}
+					edited = true
+				}
+			}
+		}
+		if !edited {
+			continue
 		}
 		if err = os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
 			return nil, err

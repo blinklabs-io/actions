@@ -19,7 +19,7 @@ func TestGovernanceContext(t *testing.T) {
 	}{
 		{"manual", "org/actions", testLifecycleSHA, "refs/heads/main", "workflow_dispatch", "1", testLifecycleSHA, 200, false, true},
 		{"push", "org/actions", testLifecycleSHA, "refs/heads/main", "push", "1", testLifecycleSHA, 200, false, true},
-		{"schedule", "org/actions", testLifecycleSHA, "refs/heads/main", "schedule", "1", testLifecycleSHA, 200, false, true},
+		{"schedule", "org/actions", testLifecycleSHA, "refs/heads/main", "schedule", "1", testLifecycleSHA, 200, true, false},
 		{"pull request", "org/actions", testLifecycleSHA, "refs/heads/main", "pull_request", "1", testLifecycleSHA, 200, true, false},
 		{"privileged pull request", "org/actions", testLifecycleSHA, "refs/heads/main", "pull_request_target", "1", testLifecycleSHA, 200, true, false},
 		{"branch", "org/actions", testLifecycleSHA, "refs/heads/feature", "workflow_dispatch", "1", testLifecycleSHA, 200, true, false},

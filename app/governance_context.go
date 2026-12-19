@@ -16,7 +16,7 @@ func verifyGovernanceContext(ctx context.Context, client *github.Client, reposit
 		return errors.New("governance run context is invalid; start a new run on main")
 	}
 	switch event {
-	case "push", "schedule", "workflow_dispatch":
+	case "push", "workflow_dispatch":
 	default:
 		return errors.New("governance run event is not allowed")
 	}

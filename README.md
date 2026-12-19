@@ -322,18 +322,15 @@ case in `validateFanout` (`app/fanout.go`), a case in `apply.sh`, and tests in
 
 ## Reconciliation trigger
 
-Reconciliation is driven by `.github/workflows/sync.yaml`, which runs on:
+Governance sync runs on pushes to `main` that change `repos-config.yaml`,
+`app/**`, `go.mod`, `go.sum`, `templates/**`, or
+`.github/workflows/reuseable-helm-publish.yml`.
 
-- a `push` to `main` that changes `repos-config.yaml`,
-- a `push` to `main` that changes the reusable Helm publisher,
-- a manual `workflow_dispatch`, or
-- a daily `schedule`. The scheduled run corrects drift and, when
-  [auto-discovery](#auto-discovery-opt-in) is enabled, picks up newly-created
-  marker repositories without a `repos-config.yaml` change.
+Run `sync.yaml` manually on `main` to correct drift or pick up new
+[discovery markers](#auto-discovery-opt-in) between changes.
 
-The sync job runs only on `main` for push, schedule, and manual events. It
-verifies that the checked-out revision is still current before minting a GitHub
-App token. Reruns are rejected; start a new run after a failure. Lifecycle writes
+The job checks that the revision is current before minting a GitHub App token.
+Start a new run after a failure. Reruns are rejected. Lifecycle writes
 check the current `main` revision again. These checks do not make an entire
 reconciliation batch atomic if `main` changes while it is running.
 

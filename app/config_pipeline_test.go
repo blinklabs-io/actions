@@ -35,9 +35,10 @@ func loadRealConfig(t *testing.T) Config {
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 
 const (
-	standardReleaseSHA = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-	desktopReleaseSHA  = "a80f7002ed898be8536905f5a59002fce59890c4"
+	desktopReleaseSHA  = "749987913d70d9ee83ab7ad50b84304dbfcec9b8"
 	imageReleaseSHA    = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+	macosTestSHA       = "a80f7002ed898be8536905f5a59002fce59890c4"
+	standardReleaseSHA = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 )
 
 func wantSharedWorkflow(repo, file, destination string) string {
@@ -56,8 +57,10 @@ func wantSharedWorkflow(repo, file, destination string) string {
 		if destination == "publish.yml" {
 			ref = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
 		}
-	case "reuseable-publish-desktop.yml", "reuseable-test-macos-release.yml":
+	case "reuseable-publish-desktop.yml":
 		ref = desktopReleaseSHA
+	case "reuseable-test-macos-release.yml":
+		ref = macosTestSHA
 	case "reuseable-publish.yml", "reuseable-publish-docker-multiarch.yml":
 		ref = imageReleaseSHA
 	case "reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",

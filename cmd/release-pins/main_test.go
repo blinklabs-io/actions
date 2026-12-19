@@ -170,7 +170,7 @@ func TestRangedReleaseAndDigest(t *testing.T) {
 	}
 	write(t, filepath.Join(base, "defaults.yaml.gotmpl"), "nodes: {}\n")
 	for _, network := range []string{"preview", "preprod"} {
-		write(t, filepath.Join(base, network, "values."+network+".yaml.gotmpl"), "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        digest: \"sha256:old\"\n")
+		write(t, filepath.Join(base, network, "values."+network+".yaml.gotmpl"), "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        digest: \"sha256:old\"\n        capabilityVersion: \"0.94.2\"\n")
 	}
 	specs, skipped, err := releases(root)
 	if err != nil {
@@ -193,8 +193,174 @@ func TestRangedReleaseAndDigest(t *testing.T) {
 	if !strings.Contains(read(t, filepath.Join(base, "preprod/values.preprod.yaml.gotmpl")), "digest: \"sha256:test\"") {
 		t.Fatal("digest unchanged")
 	}
+	if got := read(t, filepath.Join(base, "preprod/values.preprod.yaml.gotmpl")); !strings.Contains(got, "capabilityVersion: \"0.95.0\"") {
+		t.Fatalf("capabilityVersion unchanged: %s", got)
+	}
+	if !strings.Contains(read(t, filepath.Join(base, "preview/values.preview.yaml.gotmpl")), "capabilityVersion: \"0.94.2\"") {
+		t.Fatal("other network capabilityVersion changed")
+	}
 	if strings.Contains(read(t, filepath.Join(base, "preview/values.preview.yaml.gotmpl")), "sha256:test") {
 		t.Fatal("other network changed")
+	}
+}
+
+func TestCapabilityVersionFollowsTagOnlyWhenEqual(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ values, want string }{
+		"digestless match":   {"tag: \"0.94.2\"\n        capabilityVersion: \"0.94.2\"\n", "capabilityVersion: \"0.95.0\""},
+		"deliberate differs": {"tag: \"0.94.2\"\n        digest: \"sha256:old\"\n        capabilityVersion: \"0.90.0\"\n", "capabilityVersion: \"0.90.0\""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        "+tc.values)
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.95.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(planned["dingonodes-preview"]) != 1 {
+				t.Fatalf("planned=%v", planned)
+			}
+			if _, err = applyPins(root, "dingonodes-preview", planned["dingonodes-preview"]); err != nil {
+				t.Fatal(err)
+			}
+			got := read(t, file)
+			if !strings.Contains(got, "tag: \"0.95.0\"") || !strings.Contains(got, tc.want) {
+				t.Fatalf("want tag moved and %s: %s", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestCapabilityVersionFollowsBranchTagOnResume(t *testing.T) {
+	t.Parallel()
+	for name, branchCapability := range map[string]string{
+		"moved with branch tag": "0.95.0",
+		"left at main tag":      "0.94.2",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        digest: \"sha256:old\"\n        capabilityVersion: \"0.94.2\"\n")
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.96.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.96.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			// An existing update branch already moved the tag past main.
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.95.0\"\n        digest: \"sha256:mid\"\n        capabilityVersion: \""+branchCapability+"\"\n")
+			if _, err = applyPins(root, "dingonodes-preview", pins); err != nil {
+				t.Fatal(err)
+			}
+			got := read(t, file)
+			if !strings.Contains(got, "tag: \"0.96.0\"") || !strings.Contains(got, "capabilityVersion: \"0.96.0\"") {
+				t.Fatalf("want tag and capabilityVersion at 0.96.0: %s", got)
+			}
+		})
+	}
+}
+
+func TestCapabilityVersionReconciledWhenBranchTagAtTarget(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ capability, want string }{
+		"left at main tag":   {"0.94.2", "capabilityVersion: \"0.96.0\""},
+		"deliberate differs": {"0.90.0", "capabilityVersion: \"0.90.0\""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.94.2\"\n        capabilityVersion: \""+tc.capability+"\"\n")
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.96.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.96.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			// An existing update branch moved the tag to the target but not capabilityVersion.
+			write(t, file, "nodes:\n  a:\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.96.0\"\n        capabilityVersion: \""+tc.capability+"\"\n")
+			if _, err = applyPins(root, "dingonodes-preview", pins); err != nil {
+				t.Fatal(err)
+			}
+			got := read(t, file)
+			if !strings.Contains(got, "tag: \"0.96.0\"") || !strings.Contains(got, tc.want) {
+				t.Fatalf("want tag at 0.96.0 and %s: %s", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestCapabilityVersionAmbiguousSiblings(t *testing.T) {
+	t.Parallel()
+	// Keys with inline comments and sequence items do not separate the two images' parents.
+	layouts := map[string]func(tag string) string{
+		"commented keys": func(tag string) string {
+			return "nodes:\n  a: # primary\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"" + tag + "\"\n        capabilityVersion: \"0.94.2\"\n  b: # secondary\n    spec:\n      image:\n        repository: ghcr.io/example/dingo\n        tag: \"0.95.0\"\n        capabilityVersion: \"0.94.2\"\n"
+		},
+		"sequence items": func(tag string) string {
+			return "nodes:\n  - name: a\n    image:\n      repository: ghcr.io/example/dingo\n      tag: \"" + tag + "\"\n      capabilityVersion: \"0.94.2\"\n  - name: b\n    image:\n      repository: ghcr.io/example/dingo\n      tag: \"0.95.0\"\n      capabilityVersion: \"0.94.2\"\n"
+		},
+	}
+	for name, tc := range map[string]struct{ layout, branchTag string }{
+		"commented keys tag moves":         {"commented keys", "0.94.2"},
+		"commented keys tag already moved": {"commented keys", "0.95.0"},
+		"sequence items tag moves":         {"sequence items", "0.94.2"},
+		"sequence items tag already moved": {"sequence items", "0.95.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t)
+			write(t, filepath.Join(root, helmfilePath), "releases:\n  - name: dingonodes-preview\n    chart: oci://ghcr.io/example/charts/dingonodes\n    version: 0.1.0\n    values:\n      - dingonodes/values.yaml.gotmpl\n")
+			base := filepath.Join(root, "helmfile-app/dingonodes")
+			if err := os.MkdirAll(base, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(base, "values.yaml.gotmpl")
+			write(t, file, layouts[tc.layout]("0.94.2"))
+			registry := fakeRegistry{map[string][]string{"oci://ghcr.io/example/charts/dingonodes": {"0.1.0"}, "ghcr.io/example/dingo": {"0.94.2", "0.95.0"}}}
+			planned, _, err := plan(root, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins := planned["dingonodes-preview"]
+			if len(pins) != 1 || pins[0].Current != "0.94.2" || pins[0].Target != "0.95.0" {
+				t.Fatalf("planned=%v", planned)
+			}
+			body := layouts[tc.layout](tc.branchTag)
+			write(t, file, body)
+			_, err = applyPins(root, "dingonodes-preview", pins)
+			if err == nil || !strings.Contains(err.Error(), "capabilityVersion is ambiguous") {
+				t.Fatalf("want ambiguous capabilityVersion error, got %v", err)
+			}
+			if got := read(t, file); got != body {
+				t.Fatalf("file changed: %s", got)
+			}
+		})
 	}
 }
 
