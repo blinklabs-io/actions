@@ -21,11 +21,17 @@ auth-only and read-only modes, then set `INFRA_RELEASE_PINS_PUBLISH_ENABLED` to
 `true` to enable scheduled publication.
 
 An open updater PR is identified by its release marker and the governance App
-author. A later run fetches that branch, merges current `main`, adds a signed-off
-commit for newer pins, and updates its PR body. It never force-pushes or opens
+author. The updater merges `main` locally to validate the proposal. It pushes the merge
+only with a signed-off pin change, so unrelated commits leave reviews intact.
+A body refresh alone does not move the branch. It never force-pushes or opens
 another PR for that release while the first is open. A closed unmerged updater
 PR is reported for manual review. Existing hand-maintained PRs and issues
 mentioning the release also block duplicate updater PRs.
+
+When values retain a top-level `image.tag` override, the scanner compares both
+chart packages. It holds updates that change only that default tag and chart
+version metadata. Template changes and effective image upgrades remain eligible.
+Shared values still require a coordinated update.
 
 Cardano node updates must also initialize the candidate runtime with the selected
 bundled network configuration. A failed check excludes the entire release,
