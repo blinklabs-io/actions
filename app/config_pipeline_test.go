@@ -35,10 +35,10 @@ func loadRealConfig(t *testing.T) Config {
 const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 
 const (
-	desktopReleaseSHA  = "749987913d70d9ee83ab7ad50b84304dbfcec9b8"
-	imageReleaseSHA    = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
-	macosTestSHA       = "a80f7002ed898be8536905f5a59002fce59890c4"
-	standardReleaseSHA = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+	privilegedWorkflowSHA = "a9b733b6fa031ab612bcc7de128e976dddfd37cf"
+	macosTestSHA          = "a80f7002ed898be8536905f5a59002fce59890c4"
+	helmPublishSHA        = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+	dingoWorkflowSHA      = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 )
 
 func wantSharedWorkflow(repo, file, destination string) string {
@@ -47,26 +47,33 @@ func wantSharedWorkflow(repo, file, destination string) string {
 	case "reuseable-conventional-commits.yml":
 		switch repo {
 		case "blinklabs-io/dingo":
-			ref = standardReleaseSHA
+			ref = dingoWorkflowSHA
 		case "blinklabs-io/shared-actions":
 			return "./.github/workflows/" + file
 		}
 	case "reuseable-release-dispatch.yml":
-		ref = standardReleaseSHA
+		ref = privilegedWorkflowSHA
+		if repo == "blinklabs-io/dingo" {
+			ref = dingoWorkflowSHA
+		}
 	case "reuseable-flutter.yml":
 		if destination == "publish.yml" {
-			ref = "f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+			ref = privilegedWorkflowSHA
 		}
-	case "reuseable-publish-desktop.yml":
-		ref = desktopReleaseSHA
 	case "reuseable-test-macos-release.yml":
 		ref = macosTestSHA
-	case "reuseable-publish.yml", "reuseable-publish-docker-multiarch.yml":
-		ref = imageReleaseSHA
-	case "reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
+	case "reuseable-helm-publish.yml":
+		ref = helmPublishSHA
+	case "reuseable-publish-docker-multiarch.yml":
+		ref = privilegedWorkflowSHA
+		if repo == "blinklabs-io/docker-openvpn" {
+			ref = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+		}
+	case "reuseable-publish.yml", "reuseable-publish-desktop.yml",
+		"reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
 		"reuseable-go-library-release.yml", "reuseable-go-module-release.yml",
-		"reuseable-govulncheck.yml", "reuseable-helm-publish.yml":
-		ref = standardReleaseSHA
+		"reuseable-govulncheck.yml":
+		ref = privilegedWorkflowSHA
 	}
 	return sharedWorkflowPrefix + file + "@" + ref
 }
@@ -622,7 +629,7 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 	if err := yaml.Unmarshal(data, &source); err != nil {
 		t.Fatal(err)
 	}
-	if source.ReleaseFanoutDispatchRef != standardReleaseSHA {
+	if source.ReleaseFanoutDispatchRef != privilegedWorkflowSHA {
 		t.Fatal("generated dispatchers must use the reviewed shared-actions revision")
 	}
 	dockerRepos := make(map[string]bool)
@@ -683,6 +690,17 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			file, _, _ := strings.Cut(strings.TrimPrefix(wf.ReusableWorkflow, sharedWorkflowPrefix), "@")
 			if repo.Name == "blinklabs-io/shared-actions" && wf.DestinationFile == "conventional-commits.yml" {
 				file = "reuseable-conventional-commits.yml"
+			}
+			if file == "reuseable-publish-docker-multiarch.yml" {
+				// The current publisher skips scheduled events, so only the earlier pin can run weekly builds.
+				schedule, scheduled := wf.Triggers["schedule"]
+				if repo.Name == "blinklabs-io/docker-openvpn" {
+					if !reflect.DeepEqual(schedule, []any{map[string]any{"cron": "0 0 * * 1"}}) {
+						t.Errorf("docker-openvpn weekly rebuild schedule = %v", schedule)
+					}
+				} else if scheduled {
+					t.Errorf("%s uses a publisher that skips scheduled builds", repo.Name)
+				}
 			}
 			if !sharedFile.MatchString(file) || wf.ReusableWorkflow != wantSharedWorkflow(repo.Name, file, wf.DestinationFile) || wf.PinToLatestChange {
 				t.Errorf("%s %s has unexpected workflow reference %q", repo.Name, wf.DestinationFile, wf.ReusableWorkflow)

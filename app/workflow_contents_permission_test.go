@@ -35,8 +35,13 @@ func TestManagedWorkflowPermissionBoundaries(t *testing.T) {
 			case strings.HasSuffix(path, "/reuseable-govulncheck.yml"):
 				// The optional gosec job declares this scope even when skipped.
 				want["security-events"] = "write"
-			case strings.HasSuffix(path, "/reuseable-publish.yml"):
-				want = map[string]string{"contents": "write", "attestations": "write", "packages": "write", "id-token": "write"}
+			case strings.HasSuffix(path, "/reuseable-publish.yml"),
+				strings.HasSuffix(path, "/reuseable-publish-docker-multiarch.yml"),
+				strings.HasSuffix(path, "/reuseable-publish-desktop.yml"):
+				want = map[string]string{
+					"contents": "write", "attestations": "write", "packages": "write",
+					"id-token": "write", "security-events": "write",
+				}
 			default:
 				continue
 			}

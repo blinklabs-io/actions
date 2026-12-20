@@ -23,7 +23,7 @@ branch_protection_defaults: &branch_protection_defaults
 
 # This shared-actions revision receives a dispatch token. Keep the full reviewed
 # SHA here. Explicit wrappers retain their own pins when injection is disabled.
-release_fanout_dispatch_ref: d90d0eef9c2d00ecac430e1b184ac2993ac768fb
+release_fanout_dispatch_ref: a9b733b6fa031ab612bcc7de128e976dddfd37cf
 
 # Upstream releases that update Blink Labs roles without managing upstream repos.
 external_release_fanout:
@@ -161,24 +161,18 @@ profiles:
       - &docker-publish
         destination_file: publish.yml
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions:
-          contents: write
-          packages: write
-          id-token: write
+        permissions: &image-publish-permissions
           attestations: write
-          # The reusable's scan-images job declares
-          # security-events: write (for the Trivy SARIF upload, which is now
-          # enabled by default). Reusable-workflow permissions cannot be
-          # elevated by the caller, so every docker-standard publisher must
-          # grant it here; it is also required when enable-trivy-scan is
-          # overridden to false, otherwise the call fails validation with
-          # "requesting 'security-events: write', but is only allowed
-          # 'security-events: none'".
+          contents: write
+          id-token: write
+          packages: write
+          # GitHub checks the SARIF upload scope before evaluating scan conditions.
+          # Go publishers need this permission even with Trivy disabled.
           security-events: write
         secrets:
           docker-password: DOCKER_PASSWORD
@@ -186,6 +180,15 @@ profiles:
           docker-image: "blinklabs/${image}"
           ghcr-image: "blinklabs-io/${image}"
           description: "${description}"
+
+  # Scheduled rebuilds need a publisher that accepts the schedule event.
+  docker-scheduled:
+    <<: *docker-standard
+    workflows:
+      - *conventional-commits
+      - *docker-ci
+      - <<: *docker-publish
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
   docker-actions-only:
     <<: *docker-standard
@@ -303,7 +306,7 @@ profiles:
         needs: [go-test]
         if: github.event_name == 'push' && github.ref_type == 'tag'
         workflow_name: "publish"
-        reusable_workflow: &go-library-release-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &go-library-release-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-go-library-release.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           push:
             tags: [*release-tag]
@@ -346,15 +349,11 @@ profiles:
           needs: [go-test]
           if: github.event_name == 'push'
           workflow_name: "publish"
-          reusable_workflow: &publish-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
+          reusable_workflow: &publish-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         pipeline_name: CI
         job_id: publish
         triggers: *dingo-operator-ci-triggers
-        permissions: &go-service-publish-permissions
-          attestations: write
-          contents: write
-          id-token: write
-          packages: write
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -389,7 +388,7 @@ profiles:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         params:
           binary-name: "buidlerfest"
           go-version: "1.26.x"
@@ -434,7 +433,7 @@ profiles:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -599,7 +598,7 @@ repositories:
               - Makefile
               - Dockerfile
               - scripts/**
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         params:
           binary-name: "cardano-txpump"
           go-version: "1.26.x"
@@ -631,7 +630,7 @@ repositories:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         params:
           binary-name: "shai"
           go-version: "1.26.x"
@@ -696,7 +695,7 @@ repositories:
 
             '
   - name: blinklabs-io/docker-openvpn
-    profile: docker-standard
+    profile: docker-scheduled
     vars:
       image: openvpn
       description: Simple OpenVPN image
@@ -864,7 +863,7 @@ repositories:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -996,7 +995,7 @@ repositories:
         if: github.event_name == 'push'
         workflow_name: "publish"
         # Signing and registry credentials must stay bound to a reviewed revision.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@749987913d70d9ee83ab7ad50b84304dbfcec9b8"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           push:
             branches: [main]
@@ -1005,12 +1004,7 @@ repositories:
         # attestations + id-token (build provenance), contents (release
         # create/undraft and asset uploads), packages (image push), and
         # security-events (Trivy SARIF upload). Individual jobs narrow further.
-        permissions:
-          attestations: write
-          contents: write
-          id-token: write
-          packages: write
-          security-events: write
+        permissions: *image-publish-permissions
         secrets:
           # Docker Hub
           docker-password: DOCKER_PASSWORD
@@ -1099,7 +1093,7 @@ repositories:
       - destination_file: publish.yml
         workflow_name: "Build Flutter APK"
         # Only the APK build receives the Google services secret.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@f0bde4fe4b4d229840d0dcd9bae60da0ecd90074"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-flutter.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         permissions:
           contents: read
         triggers:
@@ -1299,7 +1293,7 @@ repositories:
 
       - destination_file: check-versions.yml
         workflow_name: "check-versions"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           schedule:
           - cron: 0 0 * * 0
@@ -1413,7 +1407,7 @@ repositories:
 
       - destination_file: check-versions.yml
         workflow_name: "check-versions"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions-packages.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-check-versions-packages.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           schedule:
           - cron: 0 0 * * 0
@@ -1514,7 +1508,7 @@ repositories:
 
       - destination_file: govulncheck.yml
         workflow_name: govulncheck
-        reusable_workflow: &govulncheck-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: &govulncheck-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-govulncheck.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         # GitHub validates the optional gosec upload before evaluating its
         # condition. The normal govulncheck job only requests contents: read.
         permissions: &govulncheck-permissions
@@ -1591,7 +1585,7 @@ repositories:
         pipeline: ci.yml
         if: github.event_name == 'push' && github.ref_type == 'tag'
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-module-release.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-go-module-release.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
           push:
             tags: [*release-tag]
@@ -1686,7 +1680,7 @@ repositories:
         triggers:
           push:
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
@@ -1747,7 +1741,7 @@ repositories:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
           maxmind-api-credentials: MAXMIND_API_CREDENTIALS
@@ -1794,7 +1788,7 @@ repositories:
           push:
             branches: [main]
             tags: [*release-tag]
-        permissions: *go-service-publish-permissions
+        permissions: *image-publish-permissions
         secrets:
           docker-password: DOCKER_PASSWORD
         params:
