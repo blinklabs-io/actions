@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"text/template"
@@ -414,10 +415,6 @@ func TestWorkflowTemplate_ConfigurableTriggers(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// docker-openvpn: schedule trigger + enable-trivy-scan
-// ---------------------------------------------------------------------------
-
 // TestRenderTriggers_WithSchedule verifies that a schedule cron entry is
 // correctly rendered inside the on: block without "null" and with proper
 // indentation.
@@ -449,83 +446,54 @@ func TestRenderTriggers_WithSchedule(t *testing.T) {
 	}
 }
 
-// TestWorkflowTemplate_OpenvpnPublish verifies the full rendered publish
-// wrapper for docker-openvpn: schedule trigger, security-events permission,
-// enable-trivy-scan param, and docker-image/ghcr-image params.
-func TestWorkflowTemplate_OpenvpnPublish(t *testing.T) {
+func TestOpenVPNPublishUsesDockerDefaults(t *testing.T) {
 	tmpl, err := newWorkflowTemplate(t)
 	if err != nil {
-		t.Fatalf("unexpected template parse error: %v", err)
+		t.Fatal(err)
 	}
-
-	triggersYAML, err := renderTriggers(map[string]interface{}{
-		"push": map[string]interface{}{
-			"branches": []interface{}{"main"},
-			"tags":     []interface{}{"v*.*.*"},
-		},
-		"schedule": []interface{}{
-			map[string]interface{}{"cron": "0 0 * * 1"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("renderTriggers error: %v", err)
-	}
-
-	data := templateData{
-		WorkflowName:     "publish",
-		ReusableWorkflow: "blinklabs-io/actions/.github/workflows/reuseable-publish-docker-multiarch.yml@main",
-		TriggersYAML:     triggersYAML,
-		Permissions: map[string]string{
-			"contents":        "write",
-			"packages":        "write",
-			"id-token":        "write",
-			"attestations":    "write",
-			"security-events": "write",
-		},
-		Secrets: map[string]string{
-			"docker-password": "DOCKER_PASSWORD",
-		},
-		Params: map[string]string{
-			"docker-image":      "blinklabs/openvpn",
-			"ghcr-image":        "blinklabs-io/openvpn",
-			"description":       "Simple OpenVPN image",
-			"enable-trivy-scan": "true",
-		},
-	}
-
-	var rendered bytes.Buffer
-	if err := tmpl.Execute(&rendered, data); err != nil {
-		t.Fatalf("unexpected template execution error: %v", err)
-	}
-	out := rendered.String()
-
-	checks := []struct {
-		desc    string
-		contain string
-	}{
-		{"schedule trigger", "schedule:"},
-		{"cron value", "0 0 * * 1"},
-		{"push trigger", "push:"},
-		{"security-events permission", "security-events: write"},
-		{"id-token permission", "id-token: write"},
-		{"attestations permission", "attestations: write"},
-		{"docker-image param", "docker-image: blinklabs/openvpn"},
-		{"ghcr-image param", "ghcr-image: blinklabs-io/openvpn"},
-		{"description param", "description: Simple OpenVPN image"},
-		{"enable-trivy-scan param", "enable-trivy-scan: true"},
-		{"docker-password secret", "docker-password: ${{ secrets.DOCKER_PASSWORD }}"},
-		{"governance header", "# Generated automatically by org-governance-bot"},
-		{"reuseable ref", "reuseable-publish-docker-multiarch.yml@main"},
-	}
-	for _, c := range checks {
-		if !strings.Contains(out, c.contain) {
-			t.Errorf("rendered workflow missing %s (%q):\n%s", c.desc, c.contain, out)
+	for _, repo := range loadRealConfig(t).Repositories {
+		if repo.Name != "blinklabs-io/docker-openvpn" {
+			continue
 		}
+		rendered, err := renderWorkflow(tmpl, findWorkflow(t, repo.Workflows, "publish.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			On   map[string]any `yaml:"on"`
+			Jobs map[string]struct {
+				Uses    string            `yaml:"uses"`
+				With    map[string]any    `yaml:"with"`
+				Secrets map[string]string `yaml:"secrets"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(rendered, &got); err != nil {
+			t.Fatal(err)
+		}
+		wantOn := map[string]any{
+			"push": map[string]any{"branches": []any{"main"}, "tags": []any{"v*.*.*"}},
+		}
+		if !reflect.DeepEqual(got.On, wantOn) {
+			t.Errorf("OpenVPN publish triggers = %v, want %v", got.On, wantOn)
+		}
+		job := got.Jobs["orchestrate"]
+		if want := sharedWorkflowPrefix + "reuseable-publish-docker-multiarch.yml@" + privilegedWorkflowSHA; job.Uses != want {
+			t.Errorf("OpenVPN publisher = %q, want %q", job.Uses, want)
+		}
+		wantInputs := map[string]any{
+			"docker-image": "blinklabs/openvpn",
+			"ghcr-image":   "blinklabs-io/openvpn",
+			"description":  "Simple OpenVPN image",
+		}
+		if !reflect.DeepEqual(job.With, wantInputs) {
+			t.Errorf("OpenVPN publish inputs = %v, want %v", job.With, wantInputs)
+		}
+		if len(job.Secrets) != 1 || job.Secrets["docker-password"] != "${{ secrets.DOCKER_PASSWORD }}" {
+			t.Error("OpenVPN publisher must receive only the Docker Hub password")
+		}
+		return
 	}
-	// enable-trivy-scan must NOT be wrapped in single quotes (it's a plain bool string)
-	if strings.Contains(out, "'true'") {
-		t.Errorf("enable-trivy-scan should not be single-quoted:\n%s", out)
-	}
+	t.Fatal("docker-openvpn missing from repos-config.yaml")
 }
 
 // TestWorkflowTemplate_MultilineBuildArgs verifies that a multiline build-args
@@ -1787,9 +1755,9 @@ func testProfileConfig() Config {
 		},
 		Repositories: []RepoConfig{
 			{
-				Name:    "blinklabs-io/docker-openvpn",
+				Name:    "blinklabs-io/docker-example",
 				Profile: "docker-standard",
-				Vars:    map[string]string{"image": "openvpn", "description": "Simple OpenVPN image"},
+				Vars:    map[string]string{"image": "example", "description": "Example image"},
 				Overrides: map[string]WorkflowOverride{
 					"publish.yml": {
 						Triggers:    map[string]interface{}{"schedule": []interface{}{map[string]interface{}{"cron": "0 0 * * 1"}}},
@@ -1838,19 +1806,19 @@ func TestExpandProfiles_SubstitutionAndOverrides(t *testing.T) {
 
 	// ci-docker.yml: var substituted, not overridden.
 	ci := findWorkflow(t, repo.Workflows, "ci-docker.yml")
-	if ci.Params["image-name"] != "blinklabs-io/openvpn" {
-		t.Errorf("ci image-name = %q, want blinklabs-io/openvpn", ci.Params["image-name"])
+	if ci.Params["image-name"] != "blinklabs-io/example" {
+		t.Errorf("ci image-name = %q, want blinklabs-io/example", ci.Params["image-name"])
 	}
 
 	// publish.yml: vars substituted, override merged.
 	pub := findWorkflow(t, repo.Workflows, "publish.yml")
-	if pub.Params["docker-image"] != "blinklabs/openvpn" {
+	if pub.Params["docker-image"] != "blinklabs/example" {
 		t.Errorf("docker-image = %q", pub.Params["docker-image"])
 	}
-	if pub.Params["ghcr-image"] != "blinklabs-io/openvpn" {
+	if pub.Params["ghcr-image"] != "blinklabs-io/example" {
 		t.Errorf("ghcr-image = %q", pub.Params["ghcr-image"])
 	}
-	if pub.Params["description"] != "Simple OpenVPN image" {
+	if pub.Params["description"] != "Example image" {
 		t.Errorf("description = %q", pub.Params["description"])
 	}
 	// Override params merged in.
@@ -1883,7 +1851,6 @@ func TestExpandProfiles_DoesNotMutateSharedProfile(t *testing.T) {
 	if err := expandProfiles(&cfg); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// docker-go must NOT have inherited docker-openvpn's security-events override.
 	goRepo := cfg.Repositories[1]
 	pub := findWorkflow(t, goRepo.Workflows, "publish.yml")
 	if _, leaked := pub.Permissions["security-events"]; leaked {

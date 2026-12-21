@@ -64,12 +64,8 @@ func wantSharedWorkflow(repo, file, destination string) string {
 		ref = macosTestSHA
 	case "reuseable-helm-publish.yml":
 		ref = helmPublishSHA
-	case "reuseable-publish-docker-multiarch.yml":
-		ref = privilegedWorkflowSHA
-		if repo == "blinklabs-io/docker-openvpn" {
-			ref = "f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
-		}
-	case "reuseable-publish.yml", "reuseable-publish-desktop.yml",
+	case "reuseable-publish-docker-multiarch.yml",
+		"reuseable-publish.yml", "reuseable-publish-desktop.yml",
 		"reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
 		"reuseable-go-library-release.yml", "reuseable-go-module-release.yml",
 		"reuseable-govulncheck.yml":
@@ -691,16 +687,8 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 			if repo.Name == "blinklabs-io/shared-actions" && wf.DestinationFile == "conventional-commits.yml" {
 				file = "reuseable-conventional-commits.yml"
 			}
-			if file == "reuseable-publish-docker-multiarch.yml" {
-				// The current publisher skips scheduled events, so only the earlier pin can run weekly builds.
-				schedule, scheduled := wf.Triggers["schedule"]
-				if repo.Name == "blinklabs-io/docker-openvpn" {
-					if !reflect.DeepEqual(schedule, []any{map[string]any{"cron": "0 0 * * 1"}}) {
-						t.Errorf("docker-openvpn weekly rebuild schedule = %v", schedule)
-					}
-				} else if scheduled {
-					t.Errorf("%s uses a publisher that skips scheduled builds", repo.Name)
-				}
+			if _, scheduled := wf.Triggers["schedule"]; scheduled && file == "reuseable-publish-docker-multiarch.yml" {
+				t.Errorf("%s uses a Docker publisher that skips scheduled builds", repo.Name)
 			}
 			if !sharedFile.MatchString(file) || wf.ReusableWorkflow != wantSharedWorkflow(repo.Name, file, wf.DestinationFile) || wf.PinToLatestChange {
 				t.Errorf("%s %s has unexpected workflow reference %q", repo.Name, wf.DestinationFile, wf.ReusableWorkflow)

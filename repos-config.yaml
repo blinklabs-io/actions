@@ -158,8 +158,7 @@ profiles:
           <<: *docker-ci-default-params
           image-name: "blinklabs-io/${image}"
 
-      - &docker-publish
-        destination_file: publish.yml
+      - destination_file: publish.yml
         workflow_name: "publish"
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
         triggers:
@@ -180,15 +179,6 @@ profiles:
           docker-image: "blinklabs/${image}"
           ghcr-image: "blinklabs-io/${image}"
           description: "${description}"
-
-  # Scheduled rebuilds need a publisher that accepts the schedule event.
-  docker-scheduled:
-    <<: *docker-standard
-    workflows:
-      - *conventional-commits
-      - *docker-ci
-      - <<: *docker-publish
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@f21dfaf14e1e0f14d8cfe791ee5ac04ac895f8fa"
 
   docker-actions-only:
     <<: *docker-standard
@@ -695,23 +685,10 @@ repositories:
 
             '
   - name: blinklabs-io/docker-openvpn
-    profile: docker-scheduled
+    profile: docker-standard
     vars:
       image: openvpn
       description: Simple OpenVPN image
-    overrides:
-      publish.yml:
-        triggers:
-          push:
-            branches:
-            - main
-            tags: [*release-tag]
-          schedule:
-          - cron: 0 0 * * 1
-        permissions:
-          security-events: write
-        params:
-          enable-trivy-scan: 'true'
   - name: blinklabs-io/docker-cardano-cli
     profile: docker-standard
     vars:
