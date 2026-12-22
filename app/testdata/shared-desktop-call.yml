@@ -1,4 +1,4 @@
-# workflow_call from shared-actions at 749987913d70d9ee83ab7ad50b84304dbfcec9b8
+# workflow_call from shared-actions at a9b733b6fa031ab612bcc7de128e976dddfd37cf
 on:
   workflow_call:
     inputs:
@@ -67,7 +67,10 @@ on:
         type: string
         default: http://timestamp.globalsign.com/tsa/r6advanced1
       enable-trivy-scan:
-        description: Scan the published multi-arch image for HIGH/CRITICAL vulnerabilities with Trivy and upload SARIF. On by default.
+        description: >-
+          Scan each architecture's GHCR build digest with Trivy and confirm
+          SARIF processing in GitHub Security before manifest promotion.
+          Enabled by default. Set to false to skip scanning.
         required: false
         type: boolean
         default: true
