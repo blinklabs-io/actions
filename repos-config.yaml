@@ -1890,6 +1890,39 @@ repositories:
     profile: repository-standard
   - name: blinklabs-io/buidler-fest-2026-signup
     profile: go-ci-verified
+  # Library packages sit at the repository root, so any Go change can affect the
+  # image.
+  - name: blinklabs-io/ergo-node
+    profile: go-service
+    vars:
+      service: ergo-node
+      description: "Full node for the Ergo blockchain"
+    overrides:
+      ci-docker.yml:
+        triggers:
+          pull_request:
+            branches: [main]
+            paths:
+              - Dockerfile
+              - .dockerignore
+              - Makefile
+              - '**/*.go'
+              - go.*
+              - .github/workflows/ci-docker.yml
+      publish.yml:
+        params:
+          go-version: "1.26.x"
+    additional_workflows:
+      - destination_file: govulncheck.yml
+        workflow_name: "govulncheck"
+        reusable_workflow: *govulncheck-workflow
+        permissions: *govulncheck-permissions
+        triggers:
+          schedule:
+            - cron: '0 0 * * 1'
+          workflow_dispatch:
+        params:
+          go-version: "1.26.x"
   - name: blinklabs-io/handshake-node
     profile: repository-standard
     additional_workflows:
