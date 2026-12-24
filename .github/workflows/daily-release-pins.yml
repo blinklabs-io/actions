@@ -35,7 +35,7 @@ jobs:
       - name: Authenticate for publication
         if: (github.event_name == 'schedule' && vars.INFRA_RELEASE_PINS_PUBLISH_ENABLED == 'true') || inputs.publish || inputs.auth_check_only
         id: app_publish
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.GOVERNANCE_APP_CLIENT_ID }}
           private-key: ${{ secrets.GOVERNANCE_APP_PRIVATE_KEY }}
@@ -48,7 +48,7 @@ jobs:
       - name: Authenticate for read-only scan
         if: (github.event_name == 'schedule' && vars.INFRA_RELEASE_PINS_PUBLISH_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && !inputs.publish && !inputs.auth_check_only)
         id: app_read
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.GOVERNANCE_APP_CLIENT_ID }}
           private-key: ${{ secrets.GOVERNANCE_APP_PRIVATE_KEY }}
