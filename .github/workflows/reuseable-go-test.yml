@@ -523,7 +523,7 @@ jobs:
           fi
       - name: golangci-lint
         if: inputs.run-golangci-lint && (inputs.golangci-go-version == '' || matrix.go-version == inputs.golangci-go-version) && (inputs.golangci-platform == '' || matrix.platform == inputs.golangci-platform)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0 https://github.com/golangci/golangci-lint-action/releases/tag/v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0 https://github.com/golangci/golangci-lint-action/releases/tag/v10.0.0
         env:
           CGO_ENABLED: ${{ inputs.golangci-cgo-enabled }}
           GOARCH: ${{ matrix.go-arch }}
@@ -532,7 +532,7 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
       - name: golangci-lint (additional checks)
         if: inputs.run-golangci-lint && inputs.golangci-extra-args != '' && (inputs.golangci-go-version == '' || matrix.go-version == inputs.golangci-go-version) && (inputs.golangci-platform == '' || matrix.platform == inputs.golangci-platform)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0 https://github.com/golangci/golangci-lint-action/releases/tag/v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0 https://github.com/golangci/golangci-lint-action/releases/tag/v10.0.0
         env:
           CGO_ENABLED: ${{ inputs.golangci-cgo-enabled }}
           GOARCH: ${{ matrix.go-arch }}
