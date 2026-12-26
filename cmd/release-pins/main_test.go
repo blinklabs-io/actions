@@ -21,7 +21,8 @@ func (f fakeRegistry) ChartVersions(source string) ([]string, error) {
 func (f fakeRegistry) ImageVersions(source string) ([]string, error) {
 	return f.ChartVersions(source)
 }
-func (f fakeRegistry) Digest(string) (string, error) { return "sha256:test", nil }
+func (f fakeRegistry) Digest(string) (string, error)      { return "sha256:test", nil }
+func (f fakeRegistry) DefaultImageOnly(pin) (bool, error) { return false, nil }
 func (f fakeRegistry) Verify(p pin) error {
 	if p.Target == "" {
 		return fmt.Errorf("empty target")
@@ -505,10 +506,20 @@ func TestExistingPRGetsSignedCommitAndMainMerge(t *testing.T) {
 	mustCommand(t, root, "git", "commit", "-s", "-m", "test: advance main")
 	mustCommand(t, root, "git", "push", "origin", "main")
 	activity, err = publishOne(root, "example/repo", "service", []pin{second}, nil, existing, issue)
+	if err != nil || activity != "" || mustCommand(t, root, "git", "rev-parse", "origin/"+branch) != current {
+		t.Fatalf("unchanged proposal advanced after unrelated main commit: activity=%q err=%v", activity, err)
+	}
+	third := second
+	third.Target = "1.2.6"
+	activity, err = publishOne(root, "example/repo", "service", []pin{third}, nil, existing, issue)
 	if err != nil || !strings.Contains(activity, "updated") {
 		t.Fatalf("activity=%s err=%v", activity, err)
 	}
-	merged := mustCommand(t, root, "git", "rev-parse", "origin/"+branch)
+	tip := mustCommand(t, root, "git", "rev-parse", "origin/"+branch)
+	if !strings.Contains(mustCommand(t, root, "git", "show", tip+":"+helmfilePath), "version: 1.2.6") {
+		t.Fatal("new pin missing after main advanced")
+	}
+	merged := mustCommand(t, root, "git", "rev-parse", tip+"^")
 	if merged == current || mustCommand(t, root, "git", "merge-base", "origin/main", merged) != mustCommand(t, root, "git", "rev-parse", "origin/main") {
 		t.Fatal("main merge was not pushed")
 	}

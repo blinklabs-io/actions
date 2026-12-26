@@ -76,9 +76,11 @@ type registryClient interface {
 	ImageVersions(string) ([]string, error)
 	Digest(string) (string, error)
 	Verify(pin) error
+	DefaultImageOnly(pin) (bool, error)
 }
 
 type registry struct {
+	charts   map[string]chartContent
 	URLs     map[string]string
 	tags     map[string][]string
 	prepared map[string]bool
@@ -644,7 +646,27 @@ func plan(root string, registry registryClient) (map[string][]pin, []string, err
 				skipped = append(skipped, fmt.Sprintf("%s: %v", spec.Name, err))
 				continue
 			}
-			result[spec.Name] = pins
+			if pins[0].Kind == "chart" {
+				tag, err := retainedImageTag(root, spec, pins)
+				if err != nil {
+					skipped = append(skipped, fmt.Sprintf("%s: cannot resolve image override (%v)", spec.Name, err))
+					continue
+				}
+				if tag != "" {
+					onlyDefault, err := registry.DefaultImageOnly(pins[0])
+					if err != nil {
+						skipped = append(skipped, fmt.Sprintf("%s: chart comparison failed (%v)", spec.Name, err))
+						continue
+					}
+					if onlyDefault {
+						skipped = append(skipped, spec.Name+": chart changes only the overridden image.tag and version metadata")
+						pins = pins[1:]
+					}
+				}
+			}
+			if len(pins) > 0 {
+				result[spec.Name] = pins
+			}
 		}
 	}
 	return result, skipped, nil
