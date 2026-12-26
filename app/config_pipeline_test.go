@@ -859,6 +859,13 @@ func TestMigratedWorkflowsUseSharedEntryPoints(t *testing.T) {
 			"publish.yml":              "reuseable-publish.yml",
 			"release-fanout.yml":       "reuseable-release-dispatch.yml",
 		},
+		"blinklabs-io/ergo-node": {
+			"go-test.yml":              "reuseable-go-ci.yml",
+			"conventional-commits.yml": "reuseable-conventional-commits.yml",
+			"govulncheck.yml":          "reuseable-govulncheck.yml",
+			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
+			"publish.yml":              "reuseable-publish.yml",
+		},
 		"blinklabs-io/bluefin": {
 			"ci-docker.yml":            "reuseable-ci-docker-multiarch.yml",
 			"conventional-commits.yml": "reuseable-conventional-commits.yml",
