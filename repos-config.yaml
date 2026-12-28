@@ -904,12 +904,30 @@ repositories:
             - main
             - release/**
             paths: *docker-ci-image-config-paths
+          workflow_dispatch:
+            inputs: &ogmios-build-inputs
+              ogmios-ref:
+                description: Full maintained Ogmios commit; empty uses the release default.
+                required: false
+                type: string
+                default: ""
         params:
           build-target: ogmios
+          build-args: &ogmios-build-args |-
+            OGMIOS_REF=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref || '' }}
+            OGMIOS_BUILD_BASE=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref != '' && 'ogmios-node12-toolchain' || 'ogmios-legacy-toolchain' }}
       publish.yml:
+        if: github.event_name != 'workflow_dispatch' || inputs.ogmios-ref == '' || (github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch)
+        triggers:
+          push:
+            branches: [main]
+            tags: [*release-tag]
+          workflow_dispatch:
+            inputs: *ogmios-build-inputs
         params:
           build-target: ogmios
           prerelease-pattern: -pre-
+          build-args: *ogmios-build-args
   # adder is a Go service with a desktop GUI tray (Fyne/CGO) and platform
   # installers (Windows MSI, macOS .pkg). Its release pipeline (macOS
   # signed+notarized .pkg, Windows signed .msi, Linux/FreeBSD tarballs, native

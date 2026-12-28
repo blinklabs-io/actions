@@ -16,6 +16,9 @@ permissions:
 
 jobs:
   orchestrate:
+[[- if .If ]]
+    if: [[ .If ]]
+[[- end ]]
 [[- if .MatrixYAML ]]
     strategy:
       matrix:
