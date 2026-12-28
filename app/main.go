@@ -1237,6 +1237,10 @@ func renderMatrix(matrix map[string]interface{}) (string, error) {
 // an indented block scalar (|-).
 func buildWorkflowTemplate(templatePath string) (*template.Template, error) {
 	funcMap := template.FuncMap{
+		"quoteYAMLScalar": func(s string) (string, error) {
+			value, err := json.Marshal(s)
+			return string(value), err
+		},
 		"quoteForYAML": func(s string) string {
 			trimmed := strings.TrimSpace(s)
 			if !strings.Contains(s, "\n") && (strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{")) {

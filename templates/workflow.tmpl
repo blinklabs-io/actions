@@ -17,7 +17,7 @@ permissions:
 jobs:
   orchestrate:
 [[- if .If ]]
-    if: [[ .If ]]
+    if: [[ .If | quoteYAMLScalar ]]
 [[- end ]]
 [[- if .MatrixYAML ]]
     strategy:

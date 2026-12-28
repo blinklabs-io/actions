@@ -772,7 +772,8 @@ migrating callers are separate changes.
 ### Manual Ogmios compatibility builds
 
 The governed `docker-ogmios` Docker CI and publisher accept the manual
-`ogmios-ref` input. An empty value retains the release default. A full maintained
+`ogmios-ref` input. CI accepts an empty value for the release default; manual
+publication requires a full source commit and a non-default branch. A maintained
 source commit selects the Node12 toolchain through `OGMIOS_REF` and
 `OGMIOS_BUILD_BASE` for both architectures.
 

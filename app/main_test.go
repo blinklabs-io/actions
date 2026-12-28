@@ -1678,6 +1678,35 @@ func TestWorkflowTemplate_DockerOgmiosPublish(t *testing.T) {
 			t.Errorf("rendered workflow missing %s (%q):\n%s", c.desc, c.contain, out)
 		}
 	}
+	for _, condition := range []string{
+		"contains(github.event.head_commit.message, 'chore: ')",
+		"!cancelled()",
+		"contains(github.ref_name, ' #')",
+		"false\npermissions: write-all",
+	} {
+		content, err := renderWorkflow(tmpl, WorkflowConfig{
+			WorkflowName:     "publish",
+			ReusableWorkflow: "blinklabs-io/actions/.github/workflows/reuseable-publish-docker-multiarch.yml@main",
+			If:               condition,
+		})
+		if err != nil {
+			t.Fatalf("render condition: %v", err)
+		}
+		var document struct {
+			Jobs map[string]map[string]interface{} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(content, &document); err != nil {
+			t.Fatalf("parse condition %q: %v", condition, err)
+		}
+		job := document.Jobs["orchestrate"]
+		if job["if"] != condition {
+			t.Errorf("condition = %#v, want %q", job["if"], condition)
+		}
+		if _, exists := job["permissions"]; exists {
+			t.Error("condition created a job permission field")
+		}
+	}
+
 }
 
 // ---------------------------------------------------------------------------
@@ -2007,6 +2036,23 @@ func TestExpandProfiles_RealConfig(t *testing.T) {
 			if err != nil {
 				t.Errorf("render %s/%s: %v", repo.Name, wf.DestinationFile, err)
 				continue
+			}
+			if repo.Name == "blinklabs-io/docker-ogmios" && wf.DestinationFile == "publish.yml" {
+				const want = "github.event_name != 'workflow_dispatch' || (inputs.ogmios-ref != '' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch)"
+				if wf.If != want {
+					t.Errorf("Ogmios override condition = %q, want %q", wf.If, want)
+				}
+				var document struct {
+					Jobs map[string]struct {
+						If string `yaml:"if"`
+					} `yaml:"jobs"`
+				}
+				if err := yaml.Unmarshal(content, &document); err != nil {
+					t.Fatalf("parse Ogmios publishing caller: %v", err)
+				}
+				if got := document.Jobs["orchestrate"].If; got != want {
+					t.Errorf("rendered Ogmios condition = %q, want %q", got, want)
+				}
 			}
 			// Publish wrappers for the native multi-arch workflow must grant the
 			// permissions required by the now-always-on attestation step.
