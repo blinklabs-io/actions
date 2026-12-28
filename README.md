@@ -768,3 +768,18 @@ and [repository settings API](https://docs.github.com/en/rest/repos/repos#update
 main-branch protection. Its initial configuration does not generate callers of
 private reusable workflows. Publishing the shared CI implementation and
 migrating callers are separate changes.
+
+### Manual Ogmios compatibility builds
+
+The governed `docker-ogmios` Docker CI and publisher accept the manual
+`ogmios-ref` input. CI accepts an empty value for the release default; manual
+publication requires a full source commit and a non-default branch. A maintained
+source commit selects the Node12 toolchain through `OGMIOS_REF` and
+`OGMIOS_BUILD_BASE` for both architectures.
+
+Compatibility publication requires a dedicated non-default branch. The generated
+standalone caller preserves its configured `if` condition, so a manual build
+with an explicit source cannot publish from the default branch or a tag. Normal
+release triggers retain their existing behavior. Select the compatibility image
+by immutable digest after checking both architecture binaries and runtime
+compatibility.

@@ -102,6 +102,7 @@ type Concurrency struct {
 }
 
 type WorkflowOverride struct {
+	If          *string                `yaml:"if"`
 	Triggers    map[string]interface{} `yaml:"triggers"`
 	Matrix      map[string]interface{} `yaml:"matrix"`
 	Permissions map[string]string      `yaml:"permissions"`
@@ -271,6 +272,7 @@ func (w WorkflowConfig) jobID() string {
 
 // templateData is the value passed into the workflow template.
 type templateData struct {
+	If               string
 	WorkflowName     string
 	ReusableWorkflow string
 	Params           map[string]string
@@ -638,6 +640,9 @@ func cloneWorkflow(w WorkflowConfig) WorkflowConfig {
 // merged (override keys win), so a repo can add a single permission or param
 // without restating the profile's defaults.
 func applyOverride(wf *WorkflowConfig, ov WorkflowOverride) {
+	if ov.If != nil {
+		wf.If = *ov.If
+	}
 	if ov.Triggers != nil {
 		wf.Triggers = ov.Triggers
 	}
@@ -1232,6 +1237,10 @@ func renderMatrix(matrix map[string]interface{}) (string, error) {
 // an indented block scalar (|-).
 func buildWorkflowTemplate(templatePath string) (*template.Template, error) {
 	funcMap := template.FuncMap{
+		"quoteYAMLScalar": func(s string) (string, error) {
+			value, err := json.Marshal(s)
+			return string(value), err
+		},
 		"quoteForYAML": func(s string) string {
 			trimmed := strings.TrimSpace(s)
 			if !strings.Contains(s, "\n") && (strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{")) {
@@ -1900,6 +1909,7 @@ func renderWorkflow(tmpl *template.Template, wf WorkflowConfig) ([]byte, error) 
 		return nil, err
 	}
 	data := templateData{
+		If:               wf.If,
 		ConcurrencyYAML:  concurrencyYAML,
 		WorkflowName:     wf.WorkflowName,
 		ReusableWorkflow: reusableWorkflow,
