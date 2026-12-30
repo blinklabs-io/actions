@@ -53,9 +53,6 @@ func wantSharedWorkflow(repo, file, destination string) string {
 		}
 	case "reuseable-release-dispatch.yml":
 		ref = privilegedWorkflowSHA
-		if repo == "blinklabs-io/dingo" {
-			ref = dingoWorkflowSHA
-		}
 	case "reuseable-flutter.yml":
 		if destination == "publish.yml" {
 			ref = privilegedWorkflowSHA
@@ -648,9 +645,6 @@ func TestConfiguredSharedWorkflowRefs(t *testing.T) {
 	}
 	found := 0
 	for _, repo := range cfg.Repositories {
-		if repo.Name == "blinklabs-io/dingo" && !repo.SyncPaused {
-			t.Error("Dingo must remain paused until its callers can migrate")
-		}
 		var dockerCalls map[string]string
 		if dockerRepos[repo.Name] {
 			dockerCalls = map[string]string{

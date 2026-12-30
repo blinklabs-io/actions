@@ -2062,6 +2062,10 @@ func syncWorkflowsWithConfigs(ctx context.Context, client *github.Client, owner,
 		}
 		return errors.New("could not observe repository for managed files")
 	}
+	// Dingo skips the provisioning check, so verify the target with its scoped token.
+	if isDingo(owner, repo) && !strings.EqualFold(repoInfo.GetFullName(), owner+"/"+repo) {
+		return errors.New("unexpected Dingo workflow repository")
+	}
 	defaultBranch := repoInfo.GetDefaultBranch()
 
 	tmpl, err := buildWorkflowTemplate("templates/workflow.tmpl")
@@ -2126,10 +2130,11 @@ func syncWorkflowsWithConfigs(ctx context.Context, client *github.Client, owner,
 		}
 	}
 
-	// Fold obsolete-wrapper cleanup into the same commit so it does not start a
-	// separate CI run of its own.
-	stageRemovals(ctx, client, owner, repo, batch, obsoleteIssueCloseWorkflowPaths)
-	stageObsoleteFanoutWrapper(ctx, client, owner, repo, batch, workflows)
+	// Dingo's two-file PR cannot include deletions or unrelated wrappers.
+	if !isDingo(owner, repo) {
+		stageRemovals(ctx, client, owner, repo, batch, obsoleteIssueCloseWorkflowPaths)
+		stageObsoleteFanoutWrapper(ctx, client, owner, repo, batch, workflows)
+	}
 	if dependabot != "" {
 		stageManagedFile(ctx, client, owner, repo, batch, ".github/dependabot.yml", []byte(dependabot))
 	}

@@ -1,0 +1,18 @@
+# Generated automatically by org-governance-bot. Do not edit manually.
+name: "release-fanout"
+
+on:
+  workflow_run:
+    types:
+      - completed
+    workflows:
+      - publish
+
+permissions:
+  contents: read
+
+jobs:
+  orchestrate:
+    uses: blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb
+    secrets:
+      token: ${{ secrets.ORG_PROJECT_PAT }}
