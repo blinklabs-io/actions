@@ -160,7 +160,7 @@ profiles:
 
       - destination_file: publish.yml
         workflow_name: "publish"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-docker-multiarch.yml@91e96f8fdf3b0169447dc180a155d15bcc79d0f8"
         triggers:
           push:
             branches: [main]
@@ -339,7 +339,7 @@ profiles:
           needs: [go-test]
           if: github.event_name == 'push'
           workflow_name: "publish"
-          reusable_workflow: &publish-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
+          reusable_workflow: &publish-workflow "blinklabs-io/shared-actions/.github/workflows/reuseable-publish.yml@91e96f8fdf3b0169447dc180a155d15bcc79d0f8"
         pipeline_name: CI
         job_id: publish
         triggers: *dingo-operator-ci-triggers
@@ -979,7 +979,7 @@ repositories:
         if: github.event_name == 'push'
         workflow_name: "publish"
         # Signing and registry credentials must stay bound to a reviewed revision.
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@a9b733b6fa031ab612bcc7de128e976dddfd37cf"
+        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-publish-desktop.yml@91e96f8fdf3b0169447dc180a155d15bcc79d0f8"
         triggers:
           push:
             branches: [main]
