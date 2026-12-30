@@ -477,7 +477,7 @@ func TestOpenVPNPublishUsesDockerDefaults(t *testing.T) {
 			t.Errorf("OpenVPN publish triggers = %v, want %v", got.On, wantOn)
 		}
 		job := got.Jobs["orchestrate"]
-		if want := sharedWorkflowPrefix + "reuseable-publish-docker-multiarch.yml@" + privilegedWorkflowSHA; job.Uses != want {
+		if want := sharedWorkflowPrefix + "reuseable-publish-docker-multiarch.yml@" + imagePublisherSHA; job.Uses != want {
 			t.Errorf("OpenVPN publisher = %q, want %q", job.Uses, want)
 		}
 		wantInputs := map[string]any{

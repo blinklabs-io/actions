@@ -36,6 +36,7 @@ const wantGoIncludePrefix = "github.com/${{ github.repository }}"
 
 const (
 	privilegedWorkflowSHA = "a9b733b6fa031ab612bcc7de128e976dddfd37cf"
+	imagePublisherSHA     = "91e96f8fdf3b0169447dc180a155d15bcc79d0f8"
 	macosTestSHA          = "a80f7002ed898be8536905f5a59002fce59890c4"
 	helmPublishSHA        = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
 	dingoWorkflowSHA      = "d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
@@ -65,8 +66,9 @@ func wantSharedWorkflow(repo, file, destination string) string {
 	case "reuseable-helm-publish.yml":
 		ref = helmPublishSHA
 	case "reuseable-publish-docker-multiarch.yml",
-		"reuseable-publish.yml", "reuseable-publish-desktop.yml",
-		"reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
+		"reuseable-publish.yml", "reuseable-publish-desktop.yml":
+		ref = imagePublisherSHA
+	case "reuseable-check-versions.yml", "reuseable-check-versions-packages.yml",
 		"reuseable-go-library-release.yml", "reuseable-go-module-release.yml",
 		"reuseable-govulncheck.yml":
 		ref = privilegedWorkflowSHA
