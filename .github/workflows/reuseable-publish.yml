@@ -714,7 +714,7 @@ jobs:
 
       - name: Update Docker Hub description
         if: inputs.docker-image != '' && inputs.description != ''
-        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5 https://github.com/peter-evans/dockerhub-description/releases/tag/v5
+        uses: peter-evans/dockerhub-description@19aa72802ae6730a0c3106ae5a7927a91d2177d4 # v5 https://github.com/peter-evans/dockerhub-description/releases/tag/v5
         with:
           username: blinklabs
           password: ${{ secrets.docker-password }}
