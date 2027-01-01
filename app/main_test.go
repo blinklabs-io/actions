@@ -2054,6 +2054,21 @@ func TestExpandProfiles_RealConfig(t *testing.T) {
 					t.Errorf("rendered Ogmios condition = %q, want %q", got, want)
 				}
 			}
+			if repo.Name == "blinklabs-io/docker-ogmios" &&
+				(wf.DestinationFile == "ci-docker.yml" || wf.DestinationFile == "publish.yml") {
+				var document struct {
+					Jobs map[string]struct {
+						With map[string]string `yaml:"with"`
+					} `yaml:"jobs"`
+				}
+				if err := yaml.Unmarshal(content, &document); err != nil {
+					t.Fatalf("parse Ogmios %s caller: %v", wf.DestinationFile, err)
+				}
+				const wantBuildArgs = "OGMIOS_REF=${{ github.event_name == 'workflow_dispatch' && inputs.ogmios-ref || '' }}\nOGMIOS_BUILD_BASE=ogmios-node12-toolchain"
+				if got := strings.TrimSpace(document.Jobs["orchestrate"].With["build-args"]); got != wantBuildArgs {
+					t.Errorf("rendered Ogmios %s build-args = %q, want %q", wf.DestinationFile, got, wantBuildArgs)
+				}
+			}
 			// Publish wrappers for the native multi-arch workflow must grant the
 			// permissions required by the now-always-on attestation step.
 			if wf.DestinationFile == "publish.yml" &&
