@@ -43,7 +43,7 @@ The shared implementation documents each input and stage in
 The existing event filters, publishing dependencies and repository-specific
 suites remain in this configuration. A separate OpenAPI module group uses the
 same Go template without inheriting CLI-only build targets or signer tests.
-Dingo remains in the configuration assessment with `sync_paused: true`.
+Dingo keeps its Go CI and publisher local to preserve its merge queue checks.
 
 ## Runtime requirements
 
@@ -201,11 +201,16 @@ performs an observe → compare → act loop:
 
 Managed file writes normally go directly to the default branch. Dingo's
 `conventional-commits.yml` and `release-fanout.yml` go through a single pull
-request targeting `main`. The controller adopts the existing caller migration
-while it is open and uses `ci/governance-workflows` for subsequent proposals.
-A matching proposal keeps its head commit and review. The report links the
-pending pull request until the files match on main. Dingo retains its normal
-review and merge queue. Other repositories continue reconciling independently.
+request from `ci/governance-workflows` to `main` using the Dingo-scoped token.
+The dispatcher is generated from `release_fanout` and follows Dingo's own
+`publish` workflow. Matching files cause no write. A matching proposal keeps
+its head commit and review, and the sync report links to the pending PR.
+Dingo retains its normal review and merge queue. Governance leaves its
+repository settings, access, branch rules and other files unmanaged.
+
+If Dingo is unavailable, the scoped token is missing or a proposal fails, the
+controller still reconciles other repositories. As with any reconciliation
+error, archival and lifecycle state updates wait for a successful run.
 
 The governance sync reports observed differences before applying changes, using
 `-` for the observed value and `+` for the configured value. Results appear in
@@ -385,8 +390,9 @@ privileged workflow. Changes to caller inputs, triggers, permissions, secret
 mappings and pins require a governance sync.
 
 The workflow repository tests its own Conventional Commits workflow locally.
-Dingo stays paused with its two immutable references. Include this repository's
-generated Conventional Commits caller with changes to its configuration.
+Dingo pins both callers to reviewed commits, including Conventional Commits.
+Include this repository's generated Conventional Commits caller with changes
+to its configuration.
 For repositories requiring a PR, land that caller change before syncing.
 
 The Helm publisher rejects changed charts whose versions did not increase and
@@ -552,8 +558,10 @@ JSON objects encoded as strings. The controller writes each object to
 product workflows can consume centrally defined settings. Names use lowercase
 letters, digits and hyphens. Removing an entry stops managing its file; it does
 not delete the file.
-An explicitly listed repository that does not exist is created with an initial
-README. New repositories are public by default. The `private: true` setting
+
+Governance creates missing, explicitly listed repositories with an initial README.
+It skips provisioning for paused repositories and for Dingo, which only accepts
+workflow proposals. New repositories are public by default. The `private: true` setting
 controls creation only and does not change an existing repository's visibility.
 The organization's default branch must match any branch-protection names in its
 configuration.

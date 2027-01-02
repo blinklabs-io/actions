@@ -569,3 +569,14 @@ func TestPausedRepositorySkipsGitHubAndLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDingoSkipsProvisioning(t *testing.T) {
+	client := github.NewClient(&http.Client{Transport: settingsTestTransport(func(req *http.Request) (*http.Response, error) {
+		t.Fatalf("unexpected provisioning request %s %s", req.Method, req.URL)
+		return nil, nil
+	})})
+	c := &lifecycleController{owner: "blinklabs-io", repo: "actions"}
+	if err := c.ensureRepositories(t.Context(), client, []RepoConfig{{Name: "blinklabs-io/dingo"}}, newDriftReport(io.Discard)); err != nil {
+		t.Fatal(err)
+	}
+}

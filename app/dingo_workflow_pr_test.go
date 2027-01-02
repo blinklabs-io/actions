@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +27,7 @@ type dingoPRFixture struct {
 	ancestor                                string
 	ancestorBlobs                           map[string]string
 	mainBlobs                               map[string]string
+	mainContents                            map[string]string
 	branch, head, base                      string
 	number                                  int
 	proposed                                map[string]string
@@ -52,6 +57,8 @@ func (f *dingoPRFixture) client(t *testing.T) *github.Client {
 		}
 		path := strings.TrimPrefix(req.URL.Path, "/repos/"+full)
 		switch {
+		case req.Method == "GET" && path == "":
+			write(map[string]string{"full_name": full, "default_branch": "main", "node_id": "dingo-id"})
 		case req.Method == "GET" && path == fmt.Sprintf("/pulls/%d", f.number):
 			current := pr()
 			if f.closedDuringSync {
@@ -91,6 +98,15 @@ func (f *dingoPRFixture) client(t *testing.T) *github.Client {
 			}
 			write(map[string]any{"merge_base_commit": map[string]string{"sha": ancestor}, "files": files})
 		case req.Method == "GET" && strings.HasPrefix(path, "/contents/"):
+			if f.mainContents != nil {
+				file := strings.TrimPrefix(path, "/contents/")
+				body, ok := f.mainContents[file]
+				if !ok || req.URL.Query().Get("ref") != f.base {
+					t.Fatalf("unexpected workflow read %s", req.URL)
+				}
+				write(map[string]string{"type": "file", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(body))})
+				break
+			}
 			blobs := f.mainBlobs
 			switch req.URL.Query().Get("ref") {
 			case f.base:
@@ -202,6 +218,77 @@ func reconcileDingoTestBatch(t *testing.T, f *dingoPRFixture, ops ...fileOp) (st
 		t.Fatal(err)
 	}
 	return out.String(), err
+}
+
+func TestConfiguredDingoSyncIsWorkflowOnly(t *testing.T) {
+	cfg := loadRealConfig(t)
+	i := slices.IndexFunc(cfg.Repositories, func(r RepoConfig) bool { return r.Name == "blinklabs-io/dingo" })
+	if i < 0 {
+		t.Fatal("missing Dingo configuration")
+	}
+	repo := cfg.Repositories[i]
+	if repo.SyncPaused || repo.ArchiveOnRemoval || repo.Private != nil || repo.Settings != (RepoSettings{}) ||
+		len(repo.BranchProtection)+len(repo.Collaborators)+len(repo.Teams)+len(repo.ManagedConfigs) != 0 || repo.Dependabot != "" {
+		t.Fatal("Dingo must reconcile only its two workflow callers")
+	}
+	// Snapshot the deployed callers independently of the renderer under test.
+	main := make(map[string]string)
+	for _, path := range []string{testConventional, testFanout} {
+		body, err := os.ReadFile(filepath.Join("testdata/dingo", filepath.Base(path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		main[path] = string(body)
+	}
+
+	// The organization token may read repository metadata, never change Dingo.
+	org := github.NewClient(&http.Client{Transport: settingsTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/repos/blinklabs-io/dingo" {
+			t.Fatalf("unexpected organization request %s %s", req.Method, req.URL)
+		}
+		r := httptest.NewRecorder()
+		r.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(r, `{"full_name":"blinklabs-io/dingo","id":12,"visibility":"public","private":false}`)
+		return r.Result(), nil
+	})})
+	t.Chdir("..")
+	f := &dingoPRFixture{base: "main-tip", mainContents: main}
+	sync := func() {
+		t.Helper()
+		if _, err := reconcileRepositoriesWithIdentities(t.Context(), org, f.client(t), []RepoConfig{repo}, newDriftReport(io.Discard)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := strings.Replace(main[testFanout], "@"+dingoWorkflowSHA, "@"+cfg.ReleaseFanoutDispatchRef, 1)
+	sync()
+	sync()
+	if f.opened != 1 || f.commits != 1 || f.refs != 1 || !maps.Equal(f.proposed, map[string]string{testFanout: want}) {
+		t.Fatal("expected one stable PR changing only the shared release dispatcher pin")
+	}
+
+	// After the merge, matching files must not start a new proposal.
+	f = &dingoPRFixture{base: "merged", mainContents: main}
+	main[testFanout] = want
+	sync()
+	if f.opened != 0 || f.refs != 0 || f.commits != 0 {
+		t.Fatal("matching workflows triggered a write")
+	}
+}
+
+func TestDingoRejectsRedirectedRepository(t *testing.T) {
+	t.Chdir("..")
+	client := github.NewClient(&http.Client{Transport: settingsTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/repos/blinklabs-io/dingo" {
+			t.Fatalf("unexpected request after redirect: %s %s", req.Method, req.URL)
+		}
+		r := httptest.NewRecorder()
+		r.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(r, `{"full_name":"blinklabs-io/other","default_branch":"main","node_id":"other-id"}`)
+		return r.Result(), nil
+	})})
+	if err := syncWorkflowsWithConfigs(t.Context(), client, dingoOwner, dingoRepo, nil, "", nil); err == nil {
+		t.Fatal("accepted a redirected Dingo repository")
+	}
 }
 
 func TestDingoWorkflowPRLifecycle(t *testing.T) {

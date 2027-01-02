@@ -87,59 +87,21 @@ func TestExpandProfilesRejectsInvalidFanoutRef(t *testing.T) {
 	}
 }
 
-func TestRealConfigExplicitWrapperPreservesPin(t *testing.T) {
-	const otherRef = "fedcba9876543210fedcba9876543210fedcba98"
-	for name, fileRef := range map[string]string{"unset": "", "preset": otherRef} {
-		t.Run(name, func(t *testing.T) {
-			raw, err := os.ReadFile("../repos-config.yaml")
-			if err != nil {
-				t.Fatal(err)
-			}
-			var cfg Config
-			if err := yaml.Unmarshal(raw, &cfg); err != nil {
-				t.Fatal(err)
-			}
-			var expectedConfig Config
-			if err := yaml.Unmarshal(raw, &expectedConfig); err != nil {
-				t.Fatal(err)
-			}
-			var expected WorkflowConfig
-			for _, repo := range expectedConfig.Repositories {
-				if repo.Name == "blinklabs-io/dingo" {
-					for _, wf := range repo.Workflows {
-						if wf.DestinationFile == fanoutWorkflowFile {
-							expected = wf
-						}
-					}
-				}
-			}
-			if expected.ReusableWorkflow == "" {
-				t.Fatal("Dingo must declare its public release dispatcher")
-			}
-			cfg.ReleaseFanoutDispatchRef = fileRef
-			if err := expandProfiles(&cfg); err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range cfg.Repositories {
-				if r.Name != "blinklabs-io/dingo" {
-					continue
-				}
-				var wrappers []WorkflowConfig
-				for _, wf := range r.Workflows {
-					if wf.DestinationFile == fanoutWorkflowFile {
-						wrappers = append(wrappers, wf)
-					}
-				}
-				if len(wrappers) != 1 {
-					t.Fatalf("want exactly one %s, got %d", fanoutWorkflowFile, len(wrappers))
-				}
-				if !reflect.DeepEqual(wrappers[0], expected) {
-					t.Fatalf("explicit wrapper changed with global ref %q: %+v", fileRef, wrappers[0])
-				}
-				return
-			}
-			t.Fatal("dingo not in real config")
-		})
+func TestExplicitWrapperPreservesPin(t *testing.T) {
+	expected := WorkflowConfig{
+		DestinationFile:  fanoutWorkflowFile,
+		ReusableWorkflow: sharedWorkflowPrefix + "reuseable-release-dispatch.yml@" + testFanoutRef,
+	}
+	for _, ref := range []string{"", strings.Repeat("a", 40)} {
+		repo := fanoutRepo(FanoutTarget{Repo: "o/r", Type: "version-refs", Refs: []string{"README.md"}})
+		repo.Workflows = []WorkflowConfig{expected}
+		cfg := Config{ReleaseFanoutDispatchRef: ref, Repositories: []RepoConfig{repo}}
+		if err := expandProfiles(&cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Repositories[0].Workflows; !reflect.DeepEqual(got, []WorkflowConfig{expected}) {
+			t.Fatalf("explicit wrapper changed with global ref %q: %+v", ref, got)
+		}
 	}
 }
 

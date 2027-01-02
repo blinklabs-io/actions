@@ -1196,58 +1196,16 @@ repositories:
       macos-wallet: *bursa_wallet_macos
       macos-cli: *bursa_cli_macos
 
-  # dingo is a Cardano node written in Go. Like bursa, its CI/release surface is
-  # a hand-tuned monorepo pipeline that the shared reusable workflows cannot
-  # express without dropping behavior, so only the one check that maps 1:1 onto
-  # a reusable — conventional-commits — is migrated here. The rest stay
-  # hand-maintained in-repo:
-  #   - go-test.yml (the `ci` pipeline) is a staged fan-out (lint + govulncheck
-  #     -> quick SQLite suite -> Postgres/MySQL/MinIO service-container suite,
-  #     race suite, macOS suite -> per-OS builds) tuned to the org's 20-job
-  #     concurrency cap; reuseable-go-test.yml runs a single flat job and cannot
-  #     provision service containers or gate stages with `needs:`.
-  #   - publish.yml duplicates those same stages ahead of signed release jobs
-  #     (Apple notarization, provenance attestations); `needs:` cannot cross
-  #     workflow files, so it cannot be factored into a reusable, and
-  #     internal/docsparity's TestPipelineStagesMatch enforces that the two
-  #     files stay in lockstep.
-  #   - lint runs golangci-lint across three Go modules (root,
-  #     internal/test/antithesis, examples/dingo-gov-lens) plus `make
-  #     config-parity`; reuseable-golangci-lint.yml scans only the root module,
-  #     so migrating would silently drop the other two modules and the parity
-  #     gate.
-  #   - antithesis.yml (scheduled Antithesis fault-injection runs),
-  #     benchmark.yml (weekly benchstat suite) and config-parity.yml (scheduled
-  #     upstream-config drift report) are repo-specific and have no shared
-  #     equivalent.
-  #   - release_fanout lists the repositories that get the new version pushed
-  #     on a published release through the explicit public dispatch wrapper.
-  #     dingo itself is not a target: its own files hold no version string
-  #     the refs rules rewrite.
+  # Dingo's merge queue protects main. The controller proposes only these two
+  # callers through one PR and leaves repository settings and branch rules alone.
+  # Its own Go CI verifies merge groups and its publisher checks the tested
+  # revision before releasing binaries, images and SDK packages.
   - name: blinklabs-io/dingo
-    # Resume after the other repositories complete the shared-actions migration.
-    sync_paused: true
-    settings:
-      delete_branch_on_merge: true
-    collaborators: []
-    branch_protection:
-      - branch: main
-        <<: *branch_protection_defaults
     workflows:
-      # Dingo requires every reusable workflow reference to be immutable.
+      # Dingo requires immutable references even for read-only workflows.
       - <<: *conventional-commits
         reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-conventional-commits.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-      - destination_file: release-fanout.yml
-        workflow_name: "release-fanout"
-        reusable_workflow: "blinklabs-io/shared-actions/.github/workflows/reuseable-release-dispatch.yml@d90d0eef9c2d00ecac430e1b184ac2993ac768fb"
-        triggers:
-          workflow_run:
-            types: [completed]
-            workflows: [publish]
-        permissions:
-          contents: read
-        secrets:
-          token: ORG_PROJECT_PAT
+    # The common dispatcher follows Dingo's locally maintained publish workflow.
     release_fanout:
       - repo: blinklabs-io/ansible-cardano
         type: ansible-role

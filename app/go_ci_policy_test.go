@@ -16,9 +16,6 @@ func TestCommonGoBaselineAcrossConfiguredRepositories(t *testing.T) {
 	}
 	callers := 0
 	for _, repo := range cfg.Repositories {
-		if repo.Name == "blinklabs-io/dingo" && !repo.SyncPaused {
-			t.Fatal("Dingo synchronization must remain paused")
-		}
 		for _, wf := range repo.Workflows {
 			if !strings.Contains(wf.ReusableWorkflow, "/reuseable-go-ci.yml@") {
 				continue

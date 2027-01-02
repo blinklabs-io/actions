@@ -264,6 +264,11 @@ func (c *lifecycleController) ensureRepositories(ctx context.Context, client *gi
 			continue
 		}
 		owner, name, _ := strings.Cut(repo.Name, "/")
+		// Only workflow PRs are managed for Dingo. Its availability must not
+		// gate provisioning or reconciliation of other repositories.
+		if isDingo(owner, name) {
+			continue
+		}
 		if repo.ArchiveOnRemoval && strings.EqualFold(repo.Name, c.owner+"/"+c.repo) {
 			return errors.New("the controller repository cannot be marked for archival")
 		}
