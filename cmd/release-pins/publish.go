@@ -69,7 +69,7 @@ func description(release string, pins []pin, urls map[string]string, issue int) 
 	for _, p := range pins {
 		fmt.Fprintf(&body, "| %s | `%s` | `%s` | [upstream](%s) |\n", p.Kind, p.Current, p.Target, upstreamLink(p.Kind, p.Source, urls))
 	}
-	body.WriteString("\nRegistry artifact existence is checked before this PR is opened. Normal PR checks validate the deployment diff. No deployment or merge is automatic.\n")
+	body.WriteString("\nRegistry artifacts are checked before publication. With `auto-deploy`, approval of the latest revision and passing checks allow automatic merge and deployment. Remove the label to opt out.\n")
 	for _, p := range pins {
 		if p.Source == cardanoChart || p.Source == cardanoImage {
 			body.WriteString("\nCardano runtime initialization is checked against its bundled network configuration before publication. This does not validate chain synchronization or deployment readiness.\n")
@@ -362,36 +362,16 @@ func publishOne(root, repo, release string, pins []pin, urls map[string]string, 
 			return "", err
 		}
 	}
-	ahead := false
-	if existing != nil || resume {
-		out, e := command(worktree, "git", "rev-list", "--count", "origin/"+branch+"..HEAD")
-		if e != nil {
-			return "", e
-		}
-		ahead = out != "0"
+	// Merging main locally validates the candidate. Publishing that merge
+	// alone would invalidate approval without changing the proposed pins.
+	body := description(release, pins, urls, number)
+	if existing != nil && len(changed) == 0 && existing.Body == body {
+		return "", nil
 	}
-	if len(changed) > 0 || ahead {
+	if len(changed) > 0 || resume {
 		if _, err = command(worktree, "git", "push", "origin", "HEAD:refs/heads/"+branch); err != nil {
 			return "", err
 		}
-	}
-	body := description(release, pins, urls, number)
-	if existing != nil && len(changed) == 0 {
-		if existing.Body != body {
-			file, e := bodyFile(body)
-			if e != nil {
-				return "", e
-			}
-			defer func() { _ = os.Remove(file) }()
-			if _, e = command(worktree, "gh", "pr", "edit", strconv.Itoa(existing.Number), "--repo", repo, "--body-file", file); e != nil {
-				return "", e
-			}
-			return release + ": refreshed " + existing.URL, nil
-		}
-		if ahead {
-			return release + ": updated " + existing.URL, nil
-		}
-		return "", nil
 	}
 	file, err := bodyFile(body)
 	if err != nil {
@@ -401,6 +381,9 @@ func publishOne(root, repo, release string, pins []pin, urls map[string]string, 
 	if existing != nil {
 		if _, err = command(worktree, "gh", "pr", "edit", strconv.Itoa(existing.Number), "--repo", repo, "--body-file", file); err != nil {
 			return "", err
+		}
+		if len(changed) == 0 {
+			return release + ": refreshed " + existing.URL, nil
 		}
 		return release + ": updated " + existing.URL, nil
 	}
